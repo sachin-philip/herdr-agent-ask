@@ -9,15 +9,15 @@ appear in the panel as cards the moment they happen, plain-text questions includ
 see what every agent is waiting on and keep track of the space as a whole without opening
 each terminal.
 
-[![Watch the walkthrough: agents in other tabs and spaces ask, and are answered from the Asks panel](https://raw.githubusercontent.com/sachin-philip/herdr-agent-ask/main/demo-poster.png)](https://github.com/sachin-philip/herdr-agent-ask/blob/main/demo.mp4)
+![Walkthrough: agents in other tabs and spaces ask, and are answered from the Asks panel](demo.gif)
 
-**[Watch the 40-second walkthrough](https://github.com/sachin-philip/herdr-agent-ask/blob/main/demo.mp4)** (click the
-picture above). You are working with one agent in one space. An agent in a background tab stops
+You are working with one agent in one space. An agent in a background tab stops
 with a plain-text question, then agents in two other spaces stop too, one with a command to
 approve and one with a decision. Each shows up as a card in the same panel, the tab bar and
 the space list count them, and one click sends the answer into that agent's terminal. You
 answer all three without leaving the terminal you are in, and when you look in on them later
-they have carried on.
+they have carried on. The same walkthrough is in the repository as a sharper video,
+[`demo.mp4`](https://github.com/sachin-philip/herdr-agent-ask/raw/main/demo.mp4) (GitHub downloads it rather than playing it).
 
 Answer on the card and the answer goes straight into that agent's terminal: a key press for a
 dialog, a message for a plain-text question. Each answer is appended to a decisions log, one
