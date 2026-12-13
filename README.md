@@ -16,8 +16,7 @@ with a plain-text question, then agents in two other spaces stop too, one with a
 approve and one with a decision. Each shows up as a card in the same panel, the tab bar and
 the space list count them, and one click sends the answer into that agent's terminal. You
 answer all three without leaving the terminal you are in, and when you look in on them later
-they have carried on. The same walkthrough is in the repository as a sharper video,
-[`demo.mp4`](https://github.com/sachin-philip/herdr-agent-ask/raw/main/demo.mp4) (GitHub downloads it rather than playing it).
+they have carried on.
 
 Answer on the card and the answer goes straight into that agent's terminal: a key press for a
 dialog, a message for a plain-text question. Each answer is appended to a decisions log, one
