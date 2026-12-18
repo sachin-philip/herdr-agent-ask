@@ -51,10 +51,11 @@ Codex's own approval dialogs are not yet verified as cards.
 
 **Which model reads plain-text questions.** The classifier runs through a CLI you already
 have: the Claude Code CLI when it is installed, else the Codex CLI (`codex exec`, newest copy
-on the machine). With neither, dialogs still work but plain-text questions are not detected,
-and a card in the panel says that only Claude Code and Codex are supported for now, with the
-issue tracker to ask for more; Dismiss keeps it away, and it goes by itself once a CLI is there. `classifier` in
-`asks.json` forces one (`"claude"` or `"codex"`).
+on the machine), or pi headless when you force it. With none, dialogs still work but plain-text
+questions are not detected, and a card in the panel says that only Claude Code, Codex and pi are
+supported for now, with the issue tracker to ask for more; Dismiss keeps it away, and it goes by
+itself once a CLI is there. `classifier` in `asks.json` forces one (`"claude"`, `"codex"` or
+`"pi"`).
 
 **Several questions in one dialog.** Claude Code can ask several questions in one
 `AskUserQuestion` (a tab bar over them). Its status report names only the first, so the card
@@ -152,6 +153,7 @@ Codex loads its own instructions). `trailing_questions: false` keeps it to dialo
   "classifier": "auto",
   "model": "haiku",
   "codex_model": "",
+  "pi_model": "",
   "trailing_questions": true,
   "toast": false,
   "debug": false,
@@ -169,8 +171,9 @@ Codex loads its own instructions). `trailing_questions: false` keeps it to dialo
 - `classify`: `auto` (model only when the report and screen say nothing usable), `always`
   (also adds a context line for parsed asks), `off` (never call a model).
 - `classifier`: which CLI runs the model: `auto` (Claude Code if installed, else Codex),
-  `claude`, or `codex`. `model` is the Claude model (`haiku`); `codex_model` overrides Codex's
-  default model when set.
+  `claude`, `codex`, or `pi` (pi headless: `pi -p --no-tools --no-session`, whatever model pi is
+  configured with). `model` is the Claude model (`haiku`); `codex_model` overrides Codex's
+  default model and `pi_model` pi's, when set.
 - `trailing_questions`: check every finished turn for a plain-text question (needs the model).
 - `group_spaces_by_machine`: once another machine is added, the spaces list puts a header per
   machine over its spaces, as Herdr's own list does; `false` keeps one flat list with no

@@ -80,6 +80,32 @@ test("Codex: text typed into the input box but not sent is not the last prompt",
   assert.match(r.message, /^Question: What would you like Herdr/);
 });
 
+test("Pi: a finished turn that asks a question, chrome and padding stripped", () => {
+  const r = parseLastMessage(fixture("pi-question"), "pi");
+  assert.equal(r.hasQuestion, true);
+  assert.match(r.message, /Q1: Does the asks panel work for pi now\?/);
+  assert.match(r.message, /Recommended: 1/);
+  assert.doesNotMatch(r.message, /128k/, "the token/model status line is chrome");
+  assert.doesNotMatch(r.message, /agent-workspace/, "the cwd line is chrome");
+  assert.doesNotMatch(r.message, /ponytail/, "the extension badge is chrome");
+  assert.doesNotMatch(r.message, /^ \S/m, "pi's one-space padding is removed");
+  assert.match(r.message, /Reply with exactly this text/, "pi marks sent prompts nothing, so the person's prompt rides along");
+});
+
+test("Pi: tool blocks are stripped from the message", () => {
+  const r = parseLastMessage(fixture("pi-tool-noise"), "pi");
+  assert.equal(r.hasQuestion, true);
+  assert.match(r.message, /Q1: Did the tool noise get stripped\?/);
+  assert.doesNotMatch(r.message, /^\$ echo/m, "the command line is tool noise");
+  assert.doesNotMatch(r.message, /^hello-from-tool$/m, "the command output is tool noise");
+  assert.doesNotMatch(r.message, /^Took /m, "the timing footer is tool noise");
+});
+
+test("Pi: other parsers find nothing on a pi screen", () => {
+  assert.equal(parseClaudeMessage(fixture("pi-question")).message, "", "Claude's parser needs its ❯ prompt marker");
+  assert.equal(parseLastMessage(fixture("pi-question"), null).message, "", "without an app report no format matches");
+});
+
 test("normalize: a list of questions never becomes clickable options", () => {
   const n = normalize({ asks: true, options: ["What A?", "What B?", "Also C?"], questions: [], recommended: 0 });
   assert.deepEqual(n.options, []);

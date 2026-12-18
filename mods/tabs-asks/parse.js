@@ -1,6 +1,6 @@
-// What the engine reads off a terminal: Claude Code's and Codex's screens, Claude Code's
-// status report, and the classifier's answer. Pure functions, no Herdr import: `node --test
-// tests/` runs them against real screens in tests/fixtures.
+// What the engine reads off a terminal: Claude Code's, Codex's and pi's screens, Claude
+// Code's status report, and the classifier's answer. Pure functions, no Herdr import:
+// `node --test tests/` runs them against real screens in tests/fixtures.
 
 // A prompt the person sent, not the input box at the bottom (which sits under a rule
 // and may hold text typed but not yet sent).
@@ -145,12 +145,46 @@ export function parseCodexMessage(text) {
   return { message, hasQuestion: /\?(\s|$)/.test(message) };
 }
 
+// pi draws user and assistant text as plain markdown with one space of padding: no glyph
+// markers, and the colors and OSC 133 zones `hc read` strips. Tool calls are a `$ cmd` line
+// with its output under it and a `Took 0.0s` line; thinking is plain prose like the reply.
+// The idle screen ends with a full-width rule, the cwd, a token/model status line and any
+// extension badge lines. shortcut: sent prompts are indistinguishable from agent text, so
+// the whole tail goes to the classifier; upgrade if pi ever marks its prompts.
+const PI_STATUS = /\d+%[\s\S]*\/\d+[kKM]/;
+const PI_TOOL_CMD = /^\s*\$\s+\S/;
+const PI_TOOL_DONE = /^\s*Took\s+[\d.]+m?s\s*$/;
+export function parsePiMessage(text) {
+  const lines = (text ?? "").replace(/\r/g, "").split("\n");
+  // Bottom chrome: cut at the token/model status line, then drop the rule and cwd above it.
+  let end = lines.length;
+  for (let i = lines.length - 1; i >= 0; i--) if (PI_STATUS.test(lines[i])) { end = i; break; }
+  let cut = end;
+  for (let i = end - 1; i >= 0 && cut - i <= 3; i--) {
+    const l = lines[i];
+    if (!l.trim() || RULE.test(l) || /^\s*[~/][^\s]*$/.test(l)) { cut = i; continue; }
+    break;
+  }
+  const out = [];
+  let inTool = false;
+  for (let i = 0; i < cut; i++) {
+    const l = lines[i];
+    if (PI_TOOL_CMD.test(l)) { inTool = true; continue; }
+    if (inTool) { if (PI_TOOL_DONE.test(l)) inTool = false; continue; }
+    if (RULE.test(l)) continue;
+    out.push(l.replace(/^ /, "").trimEnd());
+  }
+  const message = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { message, hasQuestion: /\?(\s|$)/.test(message) };
+}
+
 // The agent's own words since the person's last prompt, without tool lines and the
 // "✻ done" footer: what a finished turn said. hasQuestion is the cheap pre-filter.
 // `app` (the terminal's status report) picks the screen format; without it, Claude Code's
 // is tried first and Codex's when that finds no prompt.
 export function parseLastMessage(text, app = null) {
   if (app === "codex") return parseCodexMessage(text);
+  if (app === "pi") return parsePiMessage(text);
   const r = parseClaudeMessage(text);
   return r.message || app ? r : parseCodexMessage(text);
 }
