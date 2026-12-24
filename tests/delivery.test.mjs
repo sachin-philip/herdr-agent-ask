@@ -129,3 +129,33 @@ test("the engine reads a wizard off the screen into the notice card", async () =
   assert.equal(c.wizard, true);
   assert.deepEqual(c.options, []);
 });
+
+test("Open terminal: an agent with a pane is focused there", () => {
+  agent(); H.panes = [{ pane: "p1", terminal: "t1" }];
+  panel().open(card());
+  assert.deepEqual(H.ran, [["pane.focus", { terminal: "t1" }]]);
+});
+
+test("Open terminal: a sub-agent without a pane opens in a peek, also on another machine", () => {
+  for (const addr of ["t1", "mini/t1"]) {
+    resetHerdr(); agent(addr); H.panes = [{ pane: "p9", terminal: "t9" }];
+    panel().open(card(addr));
+    assert.deepEqual(H.ran, [["terminal.peek", { terminal: addr }]]);
+  }
+});
+
+test("Open terminal goes by the panes there are now, not the one the card was made with", () => {
+  agent(); const p = panel();
+  H.panes = [{ pane: "p1", terminal: "t1" }];                          // kept as a tab since
+  p.open({ ...card(), pane: null });
+  H.panes = [];                                                        // sent back since
+  p.open({ ...card(), pane: "p1" });
+  assert.deepEqual(H.ran.map(([name]) => name), ["pane.focus", "terminal.peek"]);
+});
+
+test("Open terminal on a closed agent: the card says so and no command runs", () => {
+  agent(); const ask = card(); H.terminals = [];
+  panel().open(ask);
+  assert.equal(state(ask.id).note, "Agent closed");
+  assert.deepEqual(H.ran, []);
+});

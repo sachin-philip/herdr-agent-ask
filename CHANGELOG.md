@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Open terminal on sub-agents.** A sub-agent (a terminal another agent started with `hc run`)
+  has no pane, so the button did nothing visible in most layouts. It now opens the terminal in
+  a peek over the tab. Whether there is a pane is looked up on the click, so an agent kept as a
+  tab after its card appeared is focused there.
+
 ## 0.3.5 · 2026-11-13
 
 - **Delivery tests.** The panel's send path runs under `node --test` against a scripted hc

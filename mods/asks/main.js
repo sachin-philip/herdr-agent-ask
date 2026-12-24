@@ -3,7 +3,7 @@
 // shared state and delivers answers with hc.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, focused, run, theme, hc, exec, nextCommand, appHome } from "herdr";
+import { spaces, focused, panes, run, theme, hc, exec, nextCommand, appHome } from "herdr";
 import { readState, update, stillAsking, stillIdle, liveTerminal, wizardOn, declinedOn, logAnswer, age, loadConfig } from "./state.js";
 
 // How long the panel waits for the agent to react to an answer. hc holds a paste or key
@@ -203,8 +203,10 @@ export default class Asks extends View {
   open(ask) {
     // A closed agent has no pane to focus: say so on the card instead of a failed-command toast.
     if (!liveTerminal(ask.address)) return this.set(ask.id, { state: "stale", note: "Agent closed", ended_at: Date.now() });
-    if (ask.pane) run("pane.focus", { pane: ask.pane });
-    else run("agent.focus", { terminal: ask.address });
+    // A sub-agent has no pane, and agent.focus shows it only in a layout with an agent block:
+    // peek at it. Live panes, not ask.pane: it may have been kept or sent back since.
+    const paned = panes().some((p) => p.terminal === ask.address);
+    run(paned ? "pane.focus" : "terminal.peek", { terminal: ask.address });
   }
 
   card(ask, t, now) {
