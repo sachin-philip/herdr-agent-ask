@@ -51,7 +51,7 @@ changes to the clone. Before adding it, know that it runs `hc` to read and answe
 - Under the cards, a foldable `Answered N` list: one row (26 px or taller) per answered, stale
   or failed ask: a check (or x), the agent (one line, at most 90 px, in full on hover), `→ answer`
   or the note (`Resolved in terminal`, `Agent closed`), wrapping, the age. Clicking a row
-  focuses that agent.
+  opens that agent's terminal, like `Open terminal`.
 - A card for a message with several questions lists them as numbered rows under a one-line
   summary. Clicking a row unfolds the choices the agent gave for that question (its recommended
   one marked) and an `Other answer…` line; a pick turns the row's badge `t.accent` and shows
@@ -191,7 +191,7 @@ changes to the clone. Before adding it, know that it runs `hc` to read and answe
   context, raw, source (report|screen|model|…), confidence, enriched, delivery (keys|send),
   answer, chosen, answered_at, ended_at, error, note`.
 - `herdr` functions: `terminals`, `agents`, `spaces`, `focused`, `panes`, `layout`, `shared`,
-  `setShared`, `run` (`layout.show|hide|select`, `pane.focus`, `agent.focus`), `hc` (`read`,
+  `setShared`, `run` (`layout.show|hide|select`, `pane.focus`, `terminal.peek`), `hc` (`read`,
   `get`, `keys`, `send`), `exec` (`claude -p …`, `sh -c … >> decisions.md`), `notify`,
   `nextCommand`, `readTextFile`, `appHome`, `theme`, `settings`, `window`, `openOverlay` (the
   shipped tab menus).
@@ -255,7 +255,9 @@ changes to the clone. Before adding it, know that it runs `hc` to read and answe
 - `shared()` is persisted and every mod re-renders on `setShared`, so `update()` compares JSON
   before writing and raw screen text is capped at 3000 characters per ask.
 - The `agents()` list has no sub-agents without panes; an ask from one is keyed by address but has
-  `pane: null`, and `Open terminal` uses `agent.focus` then.
+  `pane: null`. `Open terminal` looks the address up in `panes()` when clicked: `pane.focus` if
+  it has a pane now, else `terminal.peek`. `agent.focus` shows nothing without an agent block
+  in the layout.
 - `herdr-app shot` returns the last drawn frame; when the window is idle it does not prove a
   redraw.
 
