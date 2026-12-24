@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.6 · 2026-12-24
 
 - **Open terminal on sub-agents.** A sub-agent (a terminal another agent started with `hc run`)
   has no pane, so the button did nothing visible in most layouts. It now opens the terminal in
