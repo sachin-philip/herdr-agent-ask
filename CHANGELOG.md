@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **OpenCode.** Question dialogs, permission requests (sub-agents' too) and questions in prose
+  are cards, found and answered through OpenCode's own server (`opencode api`). `opencode` is
+  also a classifier backend, with `opencode_model` (`provider/model`) to pick the model.
+- **Grilling rounds** (#13) are parsed without a model, and the classifier is told that a `➡️`
+  line is the agent's recommendation, not an answer. Answers name the questions left open.
+
+
 ## 0.3.6 · 2026-12-24
 
 - **Open terminal on sub-agents.** A sub-agent (a terminal another agent started with `hc run`)

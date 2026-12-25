@@ -5,6 +5,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, focused, panes, run, theme, hc, exec, nextCommand, appHome } from "herdr";
 import { readState, update, stillAsking, stillIdle, liveTerminal, wizardOn, declinedOn, logAnswer, age, loadConfig } from "./state.js";
+import { reply } from "./opencode.js";
 
 // How long the panel waits for the agent to react to an answer. hc holds a paste or key
 // press until nobody has typed in that terminal for ~3 s, and a turn takes a moment to start.
@@ -13,7 +14,9 @@ const SETTLE_MS = 8000;
 const KIND = { APPROVAL: "blocked", DECISION: "accent", QUESTION: "working", STOPPED: "blocked", UNCLEAR: "dim", NOTICE: "dim" };
 const one = (s) => (s ?? "").replace(/\s+/g, " ").trim();
 // Questions of a multi-question card; older cards stored them as plain strings.
-const questionsOf = (ask) => (ask.questions ?? []).map((q) => typeof q === "string" ? { text: q, options: [], recommended: null } : { text: q.text, options: q.options ?? [], recommended: q.recommended ?? null });
+const questionsOf = (ask) => (ask.questions ?? []).map((q) => typeof q === "string" ? { text: q, options: [], recommended: null } : { ...q, options: q.options ?? [], recommended: q.recommended ?? null });
+const valueOf = (q, label) => q.options.find((o) => o.label === label)?.value ?? label;
+const shown = (draft) => [draft].flat().join(", ");
 
 function iconOf(p, size, color) {
   if (!p?.icon) return div().size(size).rounded(4).bg(color).opacity(0.3);
@@ -32,7 +35,7 @@ export default class Asks extends View {
     this.input.on("change", (_e, cx) => { this.otherText = this.input.value(); cx.notify(); });
     this.input.on("submit", (_e, cx) => {
       const text = this.otherText.trim();
-      if (this.otherQ) { if (text) this.draft(this.otherQ.id, this.otherQ.i, text); this.otherQ = null; this.input.set_value(""); this.otherText = ""; cx.notify(); return; }
+      if (this.otherQ) { if (text) this.draft(this.otherQ.id, this.otherQ.i, text, this.otherQ.multi); this.otherQ = null; this.input.set_value(""); this.otherText = ""; cx.notify(); return; }
       const ask = readState().asks.find((a) => a.id === this.other); if (ask && text) this.sendText(ask, text, cx);
     });
     this.config = null;
@@ -62,15 +65,28 @@ export default class Asks extends View {
     exec("sh", ["-c", 'printf "%s %s\n" "$(date +%H:%M:%S)" "$1" >> "$2"', "asks", String(line).slice(0, 600), `${appHome()}/asks.log`]).catch(() => {});
   }
 
-  draft(id, i, text) { (this.drafts[id] ??= {})[i] = text; this.openQ = null; }
+  // A question that takes several answers keeps a list and stays open; picking one again takes it back.
+  draft(id, i, text, multi) {
+    const d = (this.drafts[id] ??= {});
+    if (!multi) { d[i] = text; this.openQ = null; return; }
+    const list = d[i] ?? [];
+    d[i] = list.includes(text) ? list.filter((x) => x !== text) : [...list, text];
+    if (!d[i].length) delete d[i];
+  }
 
-  // One message with every drafted answer, numbered like the agent's questions.
+  // One message with every drafted answer, numbered like the agent's questions, and the ones left open.
   sendDrafts(ask, cx) {
     const d = this.drafts[ask.id] ?? {};
     const qs = questionsOf(ask);
-    const lines = qs.map((q, i) => d[i] ? `${i + 1}. ${q.text} → ${d[i]}` : null).filter(Boolean);
+    const lines = qs.map((q, i) => d[i] ? `${q.label ?? i + 1}. ${q.text} → ${shown(d[i])}` : null).filter(Boolean);
     if (!lines.length) return;
-    delete this.drafts[ask.id];
+    if (ask.request?.type === "form") {
+      const answer = Object.fromEntries(qs.map((q, i) => [q.key, q.multi ? (d[i] ?? []).map((x) => valueOf(q, x)) : valueOf(q, d[i])]));
+      return this.respond(ask, { answer }, lines.join("\n"), cx);
+    }
+    const open = qs.map((q, i) => d[i] ? null : q.label ?? i + 1).filter(Boolean);
+    if (open.length) lines.push(`Not answered yet, ask again: ${open.join(", ")}`);
+    if (!ask.request) delete this.drafts[ask.id];
     this.sendText(ask, lines.join("\n"), cx);
   }
 
@@ -107,8 +123,28 @@ export default class Asks extends View {
     }
   }
 
+  // OpenCode takes the answer through its API, and says whether it was accepted.
+  respond(ask, body, text, cx) {
+    this.set(ask.id, { state: "sending", answer: text, chosen: { body, text }, error: null, sent_at: Date.now() });
+    this.other = null; this.input.set_value(""); this.otherText = "";
+    cx.spawn(async (cx) => {
+      try {
+        await reply(ask.request, body);
+        const now = Date.now();
+        this.set(ask.id, { state: "delivered", answered_at: now, error: null });
+        delete this.drafts[ask.id];
+        await logAnswer(readState().asks.find((a) => a.id === ask.id) ?? ask, this.config, now);
+      } catch (e) {
+        if (e.gone) this.set(ask.id, { state: "stale", note: "Resolved in terminal", ended_at: Date.now(), answer: null });
+        else this.set(ask.id, { state: "failed", error: String(e?.message ?? e) });
+      } finally { cx.notify(); }
+    });
+  }
   // Press the option's number; Enter only if the dialog is still there (Claude Code selects on the number alone).
   answer(ask, option, cx) {
+    if (ask.request?.type === "permission") return this.respond(ask, { decision: option.decision }, option.label, cx);
+    if (ask.request?.type === "form") return this.respond(ask, { answer: { [ask.field]: option.value } }, option.label, cx);
+    if (ask.request) return this.sendText(ask, option.label, cx);
     // A prose question: the option is sent as a message, not pressed as a key.
     // `send` is the message behind a button whose label is not the message (Continue → "continue").
     if (ask.delivery === "send") return this.sendText(ask, option.send ?? option.label.replace(/\s*\(recommended\)\s*$/i, ""), cx);
@@ -135,6 +171,7 @@ export default class Asks extends View {
 
   // Free text into a dialog (Claude Code's question dialog takes typed text as its own answer) or to an idle agent.
   sendText(ask, text, cx) {
+    if (ask.request) return this.respond(ask, ask.request.type === "form" ? { answer: { [ask.field]: text } } : { text }, text, cx);
     const live = stillAsking(ask);
     if (!live && !stillIdle(ask)) return this.set(ask.id, { state: "stale", note: ask.stopped ? "Continued in terminal" : ask.delivery === "send" ? "Answered in terminal" : "Resolved in terminal", ended_at: Date.now() });
     const sentTurn = liveTerminal(ask.address)?.turn ?? ask.turn ?? 0;
@@ -192,6 +229,7 @@ export default class Asks extends View {
   }
 
   retry(ask, cx) {
+    if (ask.request) return this.respond(ask, ask.chosen.body, ask.chosen.text, cx);
     // The earlier answer may have landed after the panel gave up: never send it twice.
     const t = liveTerminal(ask.address);
     if (t && ask.sent_turn != null && (t.turn ?? 0) > ask.sent_turn) { const now = Date.now(); this.set(ask.id, { state: "delivered", answered_at: now, error: null, note: "Picked up late" }); logAnswer(ask, this.config, now, "picked up late"); return; }
@@ -212,6 +250,8 @@ export default class Asks extends View {
   card(ask, t, now) {
     const sending = ask.state === "sending", failed = ask.state === "failed";
     const questions = questionsOf(ask), drafts = this.drafts[ask.id] ?? {}, drafted = Object.keys(drafts).length;
+    // OpenCode's question dialog closes on the first reply: every question needs its answer first.
+    const form = ask.request?.type === "form", ready = form ? drafted === questions.length : drafted > 0;
     const color = t[KIND[ask.kind] ?? "dim"];
     const wide = this.openCtx.has(ask.id);
     const chip = (text, c) => div().px(5).h(16).flex_none().flex().items_center().rounded(4).text_size(10).font_semibold().bg(c).opacity(0.9).text_color(t.background).child(text);
@@ -244,26 +284,28 @@ export default class Asks extends View {
         .when(Boolean(ask.context) && !wide, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).hover((s) => s.text_color(t.muted)).child(ask.context))))
       .child(div().w_full().text_size(13).text_color(t.foreground).child(ask.question || (ask.enriched ? "Needs you in the terminal" : "Reading the dialog…")))
       .when(ask.options.length > 0 && ask.kind !== "UNCLEAR", (el) => el.child(v_flex().w_full().gap(5).children(ask.options.map(option))))
-      .when(questions.length > 1, (el) => el.child(v_flex().w_full().gap(4).children(questions.map((q, i) => {
+      .when(questions.length > 1 || Boolean(questions[0]?.multi), (el) => el.child(v_flex().w_full().gap(4).children(questions.map((q, i) => {
         const key = `${ask.id}:${i}`, open = this.openQ === key, chosen = drafts[i];
-        const pick = (text) => (_e, cx) => { this.draft(ask.id, i, text); this.otherQ = null; cx.notify(); };
+        const pick = (text) => (_e, cx) => { this.draft(ask.id, i, text, q.multi); this.otherQ = null; cx.notify(); };
         return v_flex().id(`q-${ask.id}-${i}`).w_full().gap(4).rounded(8).px(6).py(4).when(open, (el) => el.bg(t.background))
           .child(h_flex().id(`qh-${ask.id}-${i}`).w_full().gap(8).items_start().cursor_pointer().hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => { this.openQ = open ? null : key; if (this.otherQ && this.otherQ.i !== i) this.otherQ = null; cx.notify(); })
-            .child(div().w(18).h(18).flex_none().rounded(4).flex().items_center().justify_center().text_size(10.5).font_semibold().bg(chosen ? t.accent : t.raised).text_color(chosen ? t.background : t.muted).child(String(i + 1)))
+            .child(div().w(18).h(18).flex_none().rounded(4).flex().items_center().justify_center().text_size(10.5).font_semibold().bg(chosen ? t.accent : t.raised).text_color(chosen ? t.background : t.muted).child(q.label?.replace(/^\D/, "") ?? String(i + 1)))
             .child(v_flex().flex_1().min_w(0).gap(1)
               .child(div().text_size(12).text_color(chosen || open ? t.foreground : t.muted).child(q.text))
-              .when(Boolean(chosen), (el) => el.child(div().text_size(11.5).text_color(t.accent).child(`→ ${chosen}`)))))
+              .when(Boolean(chosen), (el) => el.child(div().text_size(11.5).text_color(t.accent).child(`→ ${shown(chosen)}`)))))
           .when(open && !sending, (el) => el.child(v_flex().w_full().pl(26).gap(3)
+            .when(Boolean(q.detail), (el) => el.child(div().w_full().pb(3).text_size(12).text_color(t.muted).child(q.detail)))
             .children(q.options.map((o, j) => h_flex().id(`qo-${ask.id}-${i}-${j}`).w_full().px(8).py(4).gap(6).items_center().rounded(6).border_1()
-              .border_color(q.recommended === j ? t.accent : t.border).bg(t.surface).cursor_pointer().hover((s) => s.bg(t.hover).border_color(t.input))
+              .border_color(q.recommended === j ? t.accent : t.border).bg(q.multi && chosen?.includes(o.label) ? t.selected : t.surface).cursor_pointer().hover((s) => s.bg(t.hover).border_color(t.input))
               .on_click(pick(o.label))
-              .child(div().flex_1().min_w(0).text_size(12).child(o.label))
+              .child(v_flex().flex_1().min_w(0).text_size(12).child(div().child(o.label))
+                .when(Boolean(o.detail), (el) => el.child(div().text_size(11).text_color(t.dim).child(o.detail))))
               .when(q.recommended === j, (el) => el.child(div().text_size(10).flex_none().text_color(t.accent).child("recommends")))))
             .child(this.otherQ?.id === ask.id && this.otherQ.i === i
               ? Input.new(this.input).w_full().h(30).px(10).rounded(6).border_1().border_color(t.accent).bg(t.surface).text_size(12).text_color(t.foreground)
-              : h_flex().id(`qt-${ask.id}-${i}`).px(8).py(4).rounded(6).text_size(11.5).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground))
-                  .on_click((_e, cx) => { this.otherQ = { id: ask.id, i }; this.other = null; this.input.set_value(""); this.otherText = ""; this.input.focus(); cx.notify(); })
+              : q.custom === false ? div() : h_flex().id(`qt-${ask.id}-${i}`).px(8).py(4).rounded(6).text_size(11.5).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground))
+                  .on_click((_e, cx) => { this.otherQ = { id: ask.id, i, multi: q.multi }; this.other = null; this.input.set_value(""); this.otherText = ""; this.input.focus(); cx.notify(); })
                   .child(q.options.length ? "Other answer…" : "Type an answer…"))));
       }))))
       .when(ask.kind === "UNCLEAR" && ask.enriched, (el) => el.child(div().text_size(11.5).text_color(t.dim).child("Asks could not read this dialog. Open the terminal to answer it.")))
@@ -271,8 +313,8 @@ export default class Asks extends View {
       .when(failed, (el) => el.child(div().text_size(11.5).text_color(t.blocked).child(ask.error ?? "Failed")))
       .child(h_flex().gap(6).items_center().flex_wrap()
         .when(failed, (el) => el.child(action(`retry-${ask.id}`, "mods/asks/send.svg", "Retry", (cx) => this.retry(ask, cx), true)))
-        .when(!sending && drafted > 0, (el) => el.child(action(`send-${ask.id}`, "mods/asks/send.svg", `Send answers (${drafted}/${questions.length})`, (cx) => this.sendDrafts(ask, cx), true)))
-        .when(!sending && !ask.wizard && ask.kind !== "UNCLEAR" && ask.kind !== "APPROVAL", (el) => el.child(action(`other-${ask.id}`, "mods/asks/send.svg", this.other === ask.id ? "Cancel" : ask.options.length ? "Other answer" : "Answer", (cx) => {
+        .when(!sending && ready, (el) => el.child(action(`send-${ask.id}`, "mods/asks/send.svg", `Send answers (${drafted}/${questions.length})`, (cx) => this.sendDrafts(ask, cx), true)))
+        .when(!sending && !ask.wizard && ask.kind !== "UNCLEAR" && ask.kind !== "APPROVAL" && !(form && (!ask.field || ask.custom === false)), (el) => el.child(action(`other-${ask.id}`, "mods/asks/send.svg", this.other === ask.id ? "Cancel" : ask.options.length ? "Other answer" : "Answer", (cx) => {
           this.other = this.other === ask.id ? null : ask.id;
           if (this.other) this.input.focus();
           cx.notify();

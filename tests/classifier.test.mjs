@@ -76,7 +76,7 @@ test("neither installed: no model call, and one notice card that says which agen
   assert.equal(notices.length, 1);
   assert.equal(notices[0].state, "pending");
   assert.equal(notices[0].notice, true);
-  assert.match(notices[0].question, /Claude Code or Codex/);
+  assert.match(notices[0].question, /Claude Code, Codex or OpenCode/);
   assert.match(notices[0].question, /More agents are coming/);
   await engine().backend();
   assert.equal(readState().asks.filter((a) => a.id === NOTICE_ID).length, 1, "asked again: still one card");

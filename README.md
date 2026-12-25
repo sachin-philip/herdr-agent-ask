@@ -49,12 +49,24 @@ way (its screen is read with Codex's own prompt marks), and answers reach it as 
 space can mix Claude Code and Codex; each terminal is read in the format of what runs in it.
 Codex's own approval dialogs are not yet verified as cards.
 
+**OpenCode works too.** OpenCode's server lists what each session waits on, so nothing is read
+off the screen and no key is pressed: question dialogs, also with several questions or several
+answers per question, and permission requests, also those of sub-agents, are cards answered
+through `opencode api`. A question in prose stays a card until you write in that session, even
+when a sub-agent's result starts another turn in between. Agents on this computer only for now.
+
+**Grilling rounds.** A round of the `grilling` skill (`❓ **Q1** - …`, then `➡️` and the
+recommended answer) is read without a model: one entry per question with its full text and the
+recommended answer to click. Questions you leave open are named in the message, so the agent
+asks them again.
+
+
 **Which model reads plain-text questions.** The classifier runs through a CLI you already
 have: the Claude Code CLI when it is installed, else the Codex CLI (`codex exec`, newest copy
-on the machine). With neither, dialogs still work but plain-text questions are not detected,
-and a card in the panel says that only Claude Code and Codex are supported for now, with the
+on the machine), else OpenCode (`opencode api`). With none, dialogs still work but plain-text questions are not detected,
+and a card in the panel says that only Claude Code, Codex and OpenCode are supported for now, with the
 issue tracker to ask for more; Dismiss keeps it away, and it goes by itself once a CLI is there. `classifier` in
-`asks.json` forces one (`"claude"` or `"codex"`).
+`asks.json` forces one (`"claude"`, `"codex"` or `"opencode"`).
 
 **Several questions in one dialog.** Claude Code can ask several questions in one
 `AskUserQuestion` (a tab bar over them). Its status report names only the first, so the card
@@ -137,7 +149,7 @@ the engine cannot parse. That sends the agent's last message to Anthropic throug
 own Claude Code login, a few seconds and well under a cent per call. Without the Claude Code
 CLI the same message goes to OpenAI through `codex exec` and the person's Codex login
 instead, and each call counts against their Codex usage limit (around 17k tokens, since
-Codex loads its own instructions). `trailing_questions: false` keeps it to dialogs only;
+Codex loads its own instructions). With OpenCode it goes to the provider of `opencode_model`. `trailing_questions: false` keeps it to dialogs only;
 `classify: "off"` never calls a model.
 
 ## Configure
@@ -152,6 +164,7 @@ Codex loads its own instructions). `trailing_questions: false` keeps it to dialo
   "classifier": "auto",
   "model": "haiku",
   "codex_model": "",
+  "opencode_model": "",
   "trailing_questions": true,
   "toast": false,
   "debug": false,
@@ -168,9 +181,9 @@ Codex loads its own instructions). `trailing_questions: false` keeps it to dialo
   up in `git status` and an agent that commits everything will commit it.
 - `classify`: `auto` (model only when the report and screen say nothing usable), `always`
   (also adds a context line for parsed asks), `off` (never call a model).
-- `classifier`: which CLI runs the model: `auto` (Claude Code if installed, else Codex),
-  `claude`, or `codex`. `model` is the Claude model (`haiku`); `codex_model` overrides Codex's
-  default model when set.
+- `classifier`: which CLI runs the model: `auto` (Claude Code if installed, else Codex, else
+  OpenCode), `claude`, `codex`, or `opencode`. `model` is the Claude model (`haiku`); `codex_model` overrides Codex's
+  default model when set; `opencode_model` (`provider/model`) overrides OpenCode's.
 - `trailing_questions`: check every finished turn for a plain-text question (needs the model).
 - `group_spaces_by_machine`: once another machine is added, the spaces list puts a header per
   machine over its spaces, as Herdr's own list does; `false` keeps one flat list with no
