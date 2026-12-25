@@ -1,0 +1,17 @@
+I checked the chart and its two callers.
+
+❓ **Q1** - **Pin the version**: Pin openssl-3.6.5 instead of 3.6.1?
+
+➡️ Yes, pin 3.6.5.
+
+---
+
+❓ **Q2** - **Rollout order**: Should staging go first?
+- A: staging first
+- B: both at once
+
+➡️ A, staging first.
+
+---
+
+❓ **Q3** - **Budget**: What is the storage limit per region?

@@ -3,19 +3,21 @@
 // report parsers live in parse.js (no Herdr import), so they can be tested with plain Node.
 import { terminals, agents, focused, hc, exec, notify, appHome } from "herdr";
 import { readState, update, hash, statusOf, reportOf, msgOf, agentName, wizardOn, declinedOn, logAnswer, MAX_ASKS, KEEP_MS } from "./state.js";
-import { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage } from "./parse.js";
-export { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage, parseClaudeMessage, parseCodexMessage } from "./parse.js";
+import { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage, parseGrill } from "./parse.js";
+import { isOpencode, sessionsOf, pendingOf, describe, wroteSince, generate } from "./opencode.js";
+export { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage, parseClaudeMessage, parseCodexMessage, parseGrill } from "./parse.js";
 const MAX_CHECKED = 300;
-// The card shown when neither the Claude Code nor the Codex CLI is on the machine.
+// The card shown when no CLI that can run the classifier is on the machine.
 export const NOTICE_ID = "notice:no-classifier";
-export const NOTICE_TEXT = "Asks reads plain-text questions with the Claude Code or Codex CLI, and neither is on this machine. Only those two agents are supported for now; dialogs still work. More agents are coming: ask for yours at github.com/sachin-philip/herdr-agent-ask/issues.";
+export const NOTICE_TEXT = "Asks reads plain-text questions with the Claude Code, Codex or OpenCode CLI, and none is on this machine. Only those three agents are supported for now; dialogs still work. More agents are coming: ask for yours at github.com/sachin-philip/herdr-agent-ask/issues.";
 const noticeAsk = (now) => ({ id: NOTICE_ID, notice: true, address: null, pane: null, space: null, space_name: "", agent: "Asks", program: null, app: null, cwd: null, turn: 0, msg: "",
   detected_at: now, state: "pending", kind: "NOTICE", question: NOTICE_TEXT, options: [], recommended: null, context: "", raw: "", source: "none", confidence: 1, enriched: true,
   answer: null, answered_at: null, error: null, note: null });
 const one = (s) => (s ?? "").replace(/\s+/g, " ").trim();
+const resolve = (a, note) => { a.state = "stale"; a.note = note; a.ended_at = Date.now(); };
 
 export class Engine {
-  constructor() { this.config = null; this.enriching = new Set(); this.notified = new Set(); this.checking = new Set(); this.started = false; }
+  constructor() { this.config = null; this.enriching = new Set(); this.notified = new Set(); this.checking = new Set(); this.opencode = new Map(); this.started = false; }
 
   // Called every two seconds and from render: agents() is live, so a blocked agent is seen at once.
   tick(cx) {
@@ -24,9 +26,10 @@ export class Engine {
     const byAddress = new Map(live.map((t) => [t.address, t]));
     const list = agents();
     const fresh = [], stopped = [], toCheck = [], healed = [];
+    const isOc = (t) => isOpencode(reportOf(t)?.app, t.address);
     update((s) => {
       for (const t of live) {
-        if (statusOf(t) !== "blocked") continue;
+        if (statusOf(t) !== "blocked" || isOc(t)) continue;
         const msg = msgOf(t);
         const id = `${t.address}:${t.turn ?? 0}:${hash(msg)}`;
         const known = s.asks.find((a) => a.id === id);
@@ -80,6 +83,8 @@ export class Engine {
         if (a.notice) continue;
         const t = byAddress.get(a.address);
         const st = statusOf(t);
+        // syncOpencode settles these; only a closed agent is decided here.
+        if (a.request && t) { delete a.gone_since; continue; }
         // An answer the panel gave up on (no reaction in time) was often just held by hc until
         // the terminal went quiet: once the agent moves on, it was delivered after all.
         if (a.state === "failed") {
@@ -107,7 +112,7 @@ export class Engine {
       const checked = new Set(s.checked);
       if (this.config && this.config.trailing_questions !== false && this.config.classify !== "off") for (const t of live) {
         const st = statusOf(t);
-        if (st !== "done" && st !== "idle") continue;
+        if ((st !== "done" && st !== "idle") || isOc(t)) continue;
         const key = `${t.address}:p:${t.turn ?? 0}`;
         if (checked.has(key) || s.asks.some((a) => a.id === key)) continue;
         checked.add(key); s.checked.push(key);
@@ -118,6 +123,7 @@ export class Engine {
       s.asks = s.asks.filter((a) => a.state === "pending" || a.state === "sending" || now - (a.ended_at ?? a.answered_at ?? a.detected_at) < KEEP_MS).slice(0, MAX_ASKS);
     });
     if (this.config) this.started = true;
+    for (const t of live) if (isOc(t)) this.syncOpencode(t, list.find((x) => x.address === t.address) ?? null, cx);
     for (const a of healed) logAnswer(a, this.config, a.answered_at, "picked up late");
     for (const t of toCheck) this.checkTurn(t, list.find((x) => x.address === t.address) ?? null, cx);
     for (const ask of stopped) if (this.config?.toast && focused()?.terminal !== ask.address) notify({ title: `${ask.agent} stopped`, body: ask.question, level: "warning", timeout: 5000, action: { name: "tabs-asks.open" } });
@@ -192,15 +198,95 @@ export class Engine {
     exec("sh", ["-c", 'printf "%s %s\n" "$(date +%H:%M:%S)" "$1" >> "$2"', "asks", String(line).slice(0, 600), `${appHome()}/asks.log`]).catch(() => {});
   }
 
+  // OpenCode: ask its server what the terminal's sessions wait on, once per change of turn or
+  // status, and every 3 s while blocked (several sub-agents can wait at the same time).
+  syncOpencode(t, agent, cx) {
+    const st = statusOf(t), key = `${t.turn ?? 0}:${st}`, now = Date.now();
+    if (!this.opencode.has(t.address)) this.opencode.set(t.address, { key: null, at: 0, again: false, busy: false, sessions: [] });
+    const known = this.opencode.get(t.address);
+    if (!this.config || known.busy || (known.key === key && !(known.again && now - known.at >= 3000))) return;
+    Object.assign(known, { key, at: now, again: st === "blocked", busy: true });
+    cx.spawn(async (cx) => {
+      try {
+        const sessions = await sessionsOf(t.address);
+        if (sessions.length) known.sessions = sessions;
+        this.setRequests(t, agent, st === "blocked" ? await pendingOf(known.sessions) : []);
+        for (const session of known.sessions) await this.checkSession(t, agent, session, st === "idle" || st === "done");
+      } catch (e) { known.again = true; this.debug(`${t.address} opencode: ${e?.message ?? e}`); }
+      finally { known.busy = false; cx.notify(); }
+    });
+  }
+
+  opencodeAsk(t, agent, id, fields) {
+    return {
+      id, address: t.address, pane: agent?.pane ?? null, space: agent?.space ?? t.labels?.["herdr.space"] ?? null,
+      space_name: agent?.space_name ?? (t.labels?.where ?? "").split(" / ")[0] ?? "",
+      agent: agentName(agent, t), program: agent?.program ? { key: agent.program.key, name: agent.program.name, icon: agent.program.icon, tint: agent.program.tint } : null,
+      app: "opencode", cwd: t.cwd ?? null, turn: t.turn ?? 0, msg: "", detected_at: Date.now(), state: "pending",
+      raw: "", source: "api", confidence: 1, enriched: true, answer: null, answered_at: null, error: null, note: null, ...fields,
+    };
+  }
+
+  // One card per pending form or permission; a card whose request is gone was answered in the terminal.
+  setRequests(t, agent, found) {
+    const cards = found.map((f) => describe(f)).map((d) => this.opencodeAsk(t, agent, `${t.address}:${d.request.id}`, d));
+    const added = [];
+    update((s) => {
+      for (const a of s.asks) if (a.address === t.address && a.request && a.request.type !== "prompt" && (a.state === "pending" || a.state === "failed") && !cards.some((c) => c.id === a.id)) resolve(a, "Resolved in terminal");
+      for (const c of cards) if (!s.asks.some((a) => a.id === c.id)) { s.asks.unshift(c); added.push(c); }
+    });
+    for (const c of added) this.toast(c);
+  }
+
+  // Questions in prose stay open until the person writes in that session, also across the
+  // turns a finished sub-agent starts.
+  async checkSession(t, agent, session, ended) {
+    const { texts, reached } = await wroteSince(session);
+    const open = (a) => a.request?.type === "prompt" && a.request.session === session && (a.state === "pending" || a.state === "failed");
+    if (reached) update((s) => { for (const a of s.asks) if (open(a) && !texts.some((m) => m.id === a.request.message)) resolve(a, "Answered in terminal"); });
+    if (!ended || this.config.trailing_questions === false) return;
+    const asking = texts.findLast((m) => parseGrill(m.text).length) ?? texts.findLast((m) => /\?(\s|$)/.test(m.text));
+    if (!asking) return;
+    const id = `${t.address}:m:${asking.id}`;
+    if (readState().checked?.includes(id)) return;
+    const fields = await this.understand(asking.text, { app: "opencode" });
+    update((s) => { (s.checked ??= []).push(id); });
+    if (!fields) return;
+    const ask = this.opencodeAsk(t, agent, id, { ...fields, raw: asking.text.slice(-3000), request: { type: "prompt", session, message: asking.id } });
+    update((s) => { for (const a of s.asks) if (open(a)) resolve(a, "Asked again"); s.asks.unshift(ask); });
+    this.toast(ask);
+  }
+
+  toast(ask) {
+    if (this.config?.toast && focused()?.terminal !== ask.address) notify({ title: `${ask.agent} is asking`, body: ask.question, level: "warning", timeout: 5000, action: { name: "tabs-asks.open" } });
+  }
+
+  // The card fields for a message that asks the person something, or null when it does not.
+  async understand(message, ask) {
+    const numbered = (labels) => labels.map((label, i) => ({ n: i + 1, label, detail: "" }));
+    const round = parseGrill(message).map((q) => ({ ...q, options: numbered(q.options) }));
+    if (round.length) {
+      const [q] = round, single = round.length === 1;
+      return { kind: "QUESTION", question: single ? [q.text, q.detail].filter(Boolean).join("\n") : `${round.length} questions: ${round.map((x) => x.text).join(" · ")}`,
+        options: single ? q.options : [], recommended: single ? q.recommended : null, questions: single ? [] : round, context: "", source: "grill", confidence: 1 };
+    }
+    if (this.config?.classify === "off") return null;
+    const model = normalize(await this.classify(message, { ...ask, msg: "" }, "message"));
+    if (!model || !model.asks || model.confidence < 0.6) return null;
+    return { kind: "QUESTION", question: model.question, options: numbered(model.options), recommended: model.recommended,
+      questions: (model.questions ?? []).map((q) => ({ ...q, options: numbered(q.options) })), context: model.context, source: "model", confidence: model.confidence };
+  }
   // `tabs-asks.recheck`: forget the finished-turn checks for every live agent's current
   // turn, so the next tick reads those turns again (after a rule change, or a miss).
   recheck() {
     const live = terminals().filter((t) => t.state === "live");
     const keys = new Set(live.map((t) => `${t.address}:p:${t.turn ?? 0}`));
     update((s) => {
-      s.checked = (s.checked ?? []).filter((k) => !keys.has(k));
+      s.checked = (s.checked ?? []).filter((k) => !keys.has(k) && !live.some((t) => k.startsWith(`${t.address}:m:`)));
+      s.asks = s.asks.filter((a) => !(a.request?.type === "prompt" && a.state !== "delivered"));
       s.asks = s.asks.filter((a) => !(keys.has(a.id) && a.state !== "delivered"));
     });
+    for (const known of this.opencode.values()) known.key = null;
     this.debug(`recheck ${[...keys].join(" ")}`);
   }
 
@@ -219,9 +305,9 @@ export class Engine {
         if (!hasQuestion || message.length < 8) return;
         // Not questions for the person: a login prompt or an API error the agent printed.
         if (/API Error|Please run \/login|rate limit/i.test(message)) { this.debug(`${key} skipped: error text`); return; }
-        const model = normalize(await this.classify(message, { app: reportOf(t)?.app ?? agent?.app, program: agent?.program, msg: "" }, "message"));
-        this.debug(`${key} model: ${JSON.stringify(model)}`);
-        if (!model || !model.asks || model.confidence < 0.6) return;
+        const fields = await this.understand(message, { app: reportOf(t)?.app ?? agent?.app, program: agent?.program });
+        this.debug(`${key} understood: ${JSON.stringify(fields)}`);
+        if (!fields) return;
         const now = Date.now();
         const ask = {
           id: key, address: t.address, pane: agent?.pane ?? null, space: agent?.space ?? t.labels?.["herdr.space"] ?? null,
@@ -229,9 +315,7 @@ export class Engine {
           agent: agentName(agent, t), program: agent?.program ? { key: agent.program.key, name: agent.program.name, icon: agent.program.icon, tint: agent.program.tint } : null,
           app: reportOf(t)?.app ?? agent?.app ?? null, cwd: t.cwd ?? null, turn: t.turn ?? 0, msg: "",
           detected_at: now, state: "pending", delivery: "send",
-          kind: "QUESTION", question: model.question, options: model.options.map((label, i) => ({ n: i + 1, label, detail: "" })), recommended: model.recommended,
-          questions: (model.questions ?? []).map((q) => ({ text: q.text, options: q.options.map((label, i) => ({ n: i + 1, label, detail: "" })), recommended: q.recommended })),
-          context: model.context, raw: message.slice(-3000), source: "model", confidence: model.confidence, enriched: true,
+          ...fields, raw: message.slice(-3000), enriched: true,
           answer: null, answered_at: null, error: null, note: null,
         };
         let added = false;
@@ -246,6 +330,7 @@ export class Engine {
     const prompt = mode === "message" ? [
       "A coding agent just finished a turn and printed this message to the person. Decide whether it is waiting on an answer. Return JSON only.",
       "asks: true only if the agent needs the person to decide, confirm or tell it something before it can usefully continue (a real question, a choice, a go-ahead). false for rhetorical questions, offers like 'let me know if you want X', summaries, or finished work.",
+      "A line under a question that starts with ➡️ (or 'Recommended:') is the agent's own recommended answer, not the person's reply: those questions are still open, so asks is true. Put the recommended answer first among that question's options (or as its only option) and set recommended to it.",
       "kind: QUESTION when asks is true, else UNCLEAR.",
       "question: the thing being asked, under 160 characters, in the person's language, no preamble. If the message asks several separate questions, summarise what they are about, e.g. '9 questions before scaffolding: backend, first user, stack…'.",
       "questions: when the message asks several separate questions, one entry per question, in order: text = the question in its own words (no numbering); options = the alternatives the message lists under THAT question, as short labels in its own words, in order, empty if it gives none; recommended = 0-based index of the one the agent says it prefers, else null. Empty array for a single question.",
@@ -268,25 +353,26 @@ export class Engine {
       "Screen (last lines):", "```", text.split("\n").slice(-45).join("\n").slice(-6000), "```",
     ].join("\n");
     const backend = await this.backend();
-    if (!backend) { this.debug("no classifier: neither claude nor codex is on PATH"); return null; }
+    if (!backend) { this.debug("no classifier: none of claude, codex and opencode is on PATH"); return null; }
     try {
-      const o = backend === "codex" ? await this.askCodex(prompt) : await this.askClaude(prompt);
+      const o = backend === "opencode" ? await generate(`${prompt}\nReturn one JSON object matching this schema: ${SCHEMA}`, this.config?.opencode_model) : backend === "codex" ? await this.askCodex(prompt) : await this.askClaude(prompt);
       return o && Array.isArray(o.options) ? o : null;
     } catch (e) { this.debug(`${backend} threw: ${e?.message ?? e}`); return null; }
   }
 
-  // Which CLI runs the classifier: `classifier` in asks.json (`claude` or `codex`), or `auto`:
-  // claude when installed, else codex, else nothing (and a one-time notice asking for an issue
+  // Which CLI runs the classifier: `classifier` in asks.json (`claude`, `codex` or `opencode`), or `auto`:
+  // claude when installed, else codex, else opencode, else nothing (and a one-time notice asking for an issue
   // so another agent's CLI can be added). Looked up once; reset when the config is reloaded.
   async backend() {
     const want = this.config?.classifier ?? "auto";
     if (want === "claude") return "claude";
+    if (want === "opencode") return "opencode";
     if (want === "codex") return (await this.codexBin()) ? "codex" : null;
     if (this._backend !== undefined) return this._backend;
     const r = await exec("sh", ["-c", "command -v claude >/dev/null 2>&1 && echo claude"]);
-    this._backend = r.code === 0 && /claude/.test(r.stdout) ? "claude" : (await this.codexBin()) ? "codex" : null;
+    this._backend = r.code === 0 && /claude/.test(r.stdout) ? "claude" : (await this.codexBin()) ? "codex" : (await exec("sh", ["-c", "command -v opencode"])).code === 0 ? "opencode" : null;
     this.debug(`classifier: ${this._backend ?? "none"}`);
-    // Neither CLI: say so where the person looks, as a card in every space (once; Dismiss keeps
+    // No CLI: say so where the person looks, as a card in every space (once; Dismiss keeps
     // it away). The card goes by itself once a CLI turns up.
     const now = Date.now(), found = this._backend;
     update((s) => {

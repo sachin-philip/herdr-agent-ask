@@ -180,3 +180,27 @@ export function parseClaudeMessage(text) {
   const message = out.join("\n").trim();
   return { message, hasQuestion: /\?(\s|$)/.test(message) };
 }
+
+// A round of the `grilling` skill: "❓ **Q1** - **title**: body", then "➡️ recommended answer".
+// The format is fixed, so no model is needed (one tends to take the ➡️ lines for answers given).
+export function parseGrill(message) {
+  const questions = [];
+  let q = null, part = null, fence = false;
+  for (const line of (message ?? "").replace(/\r/g, "").split("\n")) {
+    if (/^\s*```/.test(line)) fence = !fence;
+    const head = fence ? null : /^\s*❓\s*(?:\*\*)?([A-Z]?\d+)[.:]?(?:\*\*)?\s*[-–—:.]?\s*(.*)$/.exec(line);
+    if (head) {
+      const titled = /^\*\*(.+?)\*\*\s*:?\s*(.*)$/.exec(head[2]) ?? /^([^:?]{1,80}):\s+(.*)$/.exec(head[2]);
+      q = { label: head[1], text: titled ? titled[1].replace(/:$/, "") : head[2], body: titled && titled[2] ? [titled[2]] : [], answer: [] };
+      questions.push(q); part = q.body;
+    } else if (q && !fence && /^\s*➡/.test(line)) { part = q.answer; part.push(line.replace(/^\s*➡\uFE0F?\s*/, "")); }
+    else if (!fence && /^\s*(---+|───+)\s*$/.test(line)) part = null;
+    else if (part) part.push(line);
+  }
+  const text = (lines) => lines.join("\n").trim();
+  if (!questions.some((x) => x.answer.length)) return [];
+  return questions.map((x) => {
+    const answer = text(x.answer);
+    return { label: x.label, text: x.text, detail: text(x.body), options: answer ? [answer] : [], recommended: answer ? 0 : null };
+  });
+}
