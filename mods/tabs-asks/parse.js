@@ -1,4 +1,4 @@
-// What the engine reads off a terminal: Claude Code's and Codex's screens, Claude Code's
+// What the engine reads off a terminal: Claude Code's, Codex's and pi's screens, Claude Code's
 // status report, and the classifier's answer. Pure functions, no Herdr import: `node --test
 // tests/` runs them against real screens in tests/fixtures.
 import { parseAntigravityMessage } from "./antigravity.js";
@@ -60,7 +60,7 @@ export function parseScreen(text) {
   // before the question line ("│ Which colour?"): the borders come off first.
   const lines = (text ?? "").replace(/\r/g, "").split("\n").map((l) => l.replace(/^\s*│\s?/, "").replace(/\s*│\s*$/, ""));
   // Only the dialog at the bottom: start after the last rule above the first option run.
-  let options = [], cursor = null, context = "", question = "";
+  let options = [], cursor = null, context = "", question = "", fullQuestion = "";
   for (let i = 0; i < lines.length; i++) {
     const m = OPTION.exec(lines[i]);
     if (!m) continue;
@@ -76,7 +76,12 @@ export function parseScreen(text) {
     for (let i = first - 1; i >= 0 && first - i < 12; i--) {
       const l = lines[i].trim();
       if (!l || RULE.test(l)) continue;
-      if (/\?\s*$/.test(l) && !question) { question = l; continue; }
+      if (/\?\s*$/.test(l) && !question) {
+        question = fullQuestion = l;
+        // fullQuestion: with the lines directly above it, for a question the screen wrapped.
+        for (let j = i - 1; j >= 0 && lines[j].trim() && !RULE.test(lines[j]); j--) fullQuestion = `${lines[j].trim()} ${fullQuestion}`;
+        continue;
+      }
       if (question) break;
     }
   }
@@ -87,7 +92,7 @@ export function parseScreen(text) {
     const l = lines[i];
     if (/^⏺\s+\S/.test(l) && !/^⏺\s+(User answered|Write\(|Read\(|Bash\(|Edit\()/.test(l)) { context = l.replace(/^⏺\s+/, "").trim(); break; }
   }
-  return { options, cursor, context, question };
+  return { options, cursor, context, question, fullQuestion };
 }
 
 // Claude Code says what it wants in its status report: no model needed.
@@ -146,6 +151,35 @@ export function parseCodexMessage(text) {
   return { message, hasQuestion: /\?(\s|$)/.test(message) };
 }
 
+// pi draws user and assistant text as plain markdown with one space of padding: no glyph
+// markers, and the colors and OSC 133 zones `hc read` strips. Tool calls are a `$ cmd` line
+// with its output under it and a `Took 0.0s` line; thinking is plain prose like the reply.
+// The idle screen ends with a full-width rule, the cwd, a token/model status line and any
+// extension badge lines. shortcut: sent prompts are indistinguishable from agent text, so
+// the whole tail goes to the classifier; upgrade if pi ever marks its prompts.
+// The status line has the context use as "8.2%/128k", "0.0%/0" with no model logged in, or
+// "?/128k" right after a compaction; the line above it is always the cwd.
+const PI_STATUS = /(^|\s)(\d+\.\d%|\?)\/\d[\d.]*[kM]?(\s|$)/;
+const PI_TOOL_CMD = /^\s*\$\s+\S/;
+const PI_TOOL_DONE = /^\s*Took\s+[\d.]+m?s\s*$/;
+export function parsePiMessage(text) {
+  const lines = (text ?? "").replace(/\r/g, "").split("\n");
+  // Bottom chrome: everything from the cwd line on (rules and blank lines go below).
+  const status = lines.findLastIndex((l) => PI_STATUS.test(l));
+  const cut = status < 0 ? lines.length : status - 1;
+  const out = [];
+  let inTool = false;
+  for (let i = 0; i < cut; i++) {
+    const l = lines[i];
+    if (PI_TOOL_CMD.test(l)) { inTool = true; continue; }
+    if (inTool) { if (PI_TOOL_DONE.test(l)) inTool = false; continue; }
+    if (RULE.test(l)) continue;
+    out.push(l.replace(/^ /, "").trimEnd());
+  }
+  const message = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { message, hasQuestion: /\?(\s|$)/.test(message) };
+}
+
 // The agent's own words since the person's last prompt, without tool lines and the
 // "✻ done" footer: what a finished turn said. hasQuestion is the cheap pre-filter.
 // `app` (the terminal's status report) picks the screen format; without it, Claude Code's
@@ -153,6 +187,7 @@ export function parseCodexMessage(text) {
 export function parseLastMessage(text, app = null) {
   if (app === "codex") return parseCodexMessage(text);
   if (app === "antigravity") return parseAntigravityMessage(text);
+  if (app === "pi") return parsePiMessage(text);
   const r = parseClaudeMessage(text);
   return r.message || app ? r : parseCodexMessage(text);
 }

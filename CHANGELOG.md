@@ -19,6 +19,9 @@
   words ("Ask  Colour   Size   Submit"), so Asks took the dialog for a single question and a
   click pressed a key in it. Asks reads both forms of the bar now and presses nothing there.
 - Watch Asks in Herdr from the homepage, replay the interactive walkthrough and answer demo cards directly on mobile.
+- **pi.** Questions in prose and `ask_user_question` dialogs from pi become cards, with the
+  dialog's real question on the card. pi can also read plain-text questions for every agent:
+  set `"classifier": "pi"` in `asks.json`, and `pi_model` to use another model than pi's own.
 
 ## 0.5.0 · 2026-12-27
 

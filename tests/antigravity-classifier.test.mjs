@@ -110,7 +110,7 @@ test("no CLI at all: the notice names Antigravity among the four", async () => {
   machine();
   assert.equal(await engine().backend(), null);
   assert.match(NOTICE_TEXT, /Claude Code, Codex, OpenCode or Antigravity CLI/);
-  assert.match(NOTICE_TEXT, /those four agents/);
+  assert.match(NOTICE_TEXT, /Pi works too/);
   assert.equal(readState().asks.filter((a) => a.id === NOTICE_ID).length, 1);
   machine({ agy: true });
   await engine().backend();

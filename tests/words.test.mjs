@@ -14,7 +14,7 @@ test("the readme lists Antigravity: headline, requirements, the agents table, cl
   assert.match(readme, /Antigravity CLI \(`agy`\) 1\.6 or later/);
   assert.match(readme, /^\| Antigravity \| .*plain text.*approvals.*\|$/m);
   assert.match(readme, /then\s+OpenCode, then Antigravity/);
-  assert.match(readme, /`"antigravity"` explicitly/);
+  assert.match(readme, /`"antigravity"` or `"pi"` explicitly/);
   assert.match(readme, /^\| `antigravity_model` \|/m);
 });
 
