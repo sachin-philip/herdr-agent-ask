@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  One inbox for <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>OpenCode</strong> and <strong>Antigravity</strong>.<br>
+  One inbox for <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>OpenCode</strong>, <strong>Antigravity CLI</strong> and <strong>Pi</strong>.<br>
   Answer questions and approve requests from other spaces without leaving your terminal.
 </p>
 
@@ -28,13 +28,14 @@
   <a href="https://herdr.dev/layouts/sachin-philip/herdr-agent-ask"><img alt="Herdr layout" src="https://img.shields.io/badge/Herdr-layout-367bb8"></a>
 </p>
 
-![Asks for Herdr. Many agents, one inbox. A Codex checkout question appears beside its terminal, alongside an OpenCode decision and a Claude Code approval from another space.](docs/preview-0.5.png)
+![Asks for Herdr supports Claude Code, Codex, OpenCode, Antigravity CLI and Pi. The inbox beside the checkout terminal shows questions and approvals from two spaces.](docs/preview-0.5.png)
 
 ## Install
 
 Open **Herdr Desktop 0.1.19 or later**. Asks runs in the desktop app only.
 For OpenCode, use OpenCode 2 on the same computer and make sure Herdr can find
 `opencode` on its PATH. For Antigravity, use the Antigravity CLI (`agy`) 1.6 or later.
+If Pi is your only agent CLI, set [`"classifier": "pi"`](#configure) so Asks can recognize questions in plain text.
 
 **Model access and privacy.** Asks uses `hc` to read terminal output and send replies.
 By default, it can send an agent’s last message or an unrecognized dialog to a model
@@ -125,9 +126,9 @@ You can mix agents in one space. Asks watches for new requests even when the pan
 |---|---|---|
 | Claude Code | Permission prompts, choices and questions in plain text | Asks reads status reports and terminal output. For a dialog with several tabs, use **Open terminal** to answer each question. |
 | Codex | Questions at the end of a turn, including suggested answers | Replies go back as messages. Codex approval dialogs haven’t been verified as cards. |
-| Antigravity | Question dialogs, questions in plain text, command approvals and error stops | Asks reads status reports and terminal output of the Antigravity CLI (`agy`). A dialog with several questions gives one card per question, in turn. An approval card offers **Allow** and **Deny**; the “always allow” choices and trusting a folder stay in the terminal. Tested with agy 1.6.5. |
 | OpenCode | Forms, questions in plain text and permission requests, including those from sub-agents | Asks uses `opencode api` for local sessions. Forms can have multiple questions and multiple selections. Tested with OpenCode 2.6.7. |
-| pi | Questions in plain text and `ask_user_question` dialogs | pi doesn’t mark the prompts you send, so the classifier also sees your own text. Answers to plain-text questions go back as messages. |
+| Antigravity CLI | Question dialogs, plain-text questions, command approvals and error stops | Asks shows one question at a time. Choose **Allow** or **Deny** on the card. To always allow a command or trust a folder, use the terminal. Tested with `agy` 1.6.5. |
+| Pi | Plain-text questions and `ask_user_question` dialogs | The card shows the question and choices from the dialog. Pi doesn’t mark the prompts you send, so the classifier also sees your own text. |
 
 **Several questions in one message** appear on one card. Expand each question,
 draft your answers and choose **Send answers**. The reply asks the agent to revisit
@@ -180,8 +181,8 @@ OpenCode, then Antigravity. The classifier can differ from the agent that asked.
 Without a supported CLI, Asks can still handle recognized dialogs but cannot
 classify ordinary prose.
 
-pi can run the classifier too, but only when you set `"classifier": "pi"`. Asks then
-calls `pi -p` without tools or a saved session, using pi’s configured model. `pi` has to
+Pi can run the classifier too, but only when you set `"classifier": "pi"`. Asks then
+calls `pi -p` without tools or a saved session, using Pi’s configured model. `pi` has to
 be on the `PATH` Herdr sees. A copy that npm put under a Node version manager such as
 fnm may be missing there.
 
@@ -197,7 +198,7 @@ fnm may be missing there.
 | `codex_model` | `""` | Override the default Codex model. |
 | `opencode_model` | `""` | Override the OpenCode model with `"provider/model"`. |
 | `antigravity_model` | `""` | Override the model Antigravity classifies with. Each classification is saved by `agy` as a conversation; `agy conversations clean` removes old ones. |
-| `pi_model` | `""` | Override pi’s configured model. |
+| `pi_model` | `""` | Override Pi’s configured model. |
 | `trailing_questions` | `true` | Set to `false` to skip questions in finished messages while keeping dialog detection. |
 | `log` | `"~/.config/herdr-app/decisions/{space}.md"` | Path for answers. Use `""` to turn off logging. |
 | `toast` | `false` | Add a notification with the question alongside Herdr’s own alert. |
@@ -236,7 +237,7 @@ npm test
 npm run check
 ```
 
-The tests cover parsing, classification, OpenCode, Antigravity, state and delivery using fixtures
+The tests cover parsing, classification, OpenCode, Antigravity CLI, Pi, state and delivery using fixtures
 and stubs. The second command loads each mod in Herdr’s checker and requires
 `herdr-app` on your PATH.
 

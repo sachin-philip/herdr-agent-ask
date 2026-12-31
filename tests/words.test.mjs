@@ -1,4 +1,4 @@
-// The words around the code: every place that lists the supported agents names Antigravity,
+// The words around the code: the docs and website agree on the supported agents,
 // and every place that gives the version gives the same one, the newest in the changelog.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,43 +9,61 @@ const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), "
 const readme = read("README.md"), recipe = read("RECIPE.md"), site = read("site/index.html"), changelog = read("CHANGELOG.md");
 const VERSION = "0.6.0";
 
-test("the readme lists Antigravity: headline, requirements, the agents table, classifier and settings", () => {
-  assert.match(readme, /<strong>OpenCode<\/strong> and <strong>Antigravity<\/strong>/);
+const agents = ["Claude Code", "Codex", "OpenCode", "Antigravity CLI", "Pi"];
+
+test("the readme lists all agents and explains Antigravity CLI and Pi settings", () => {
+  const intro = readme.split("## Install")[0];
+  assert.deepEqual([...intro.matchAll(/<strong>([^<]+)<\/strong>/g)].map(m => m[1]), agents);
   assert.match(readme, /Antigravity CLI \(`agy`\) 1\.6 or later/);
-  assert.match(readme, /^\| Antigravity \| .*plain text.*approvals.*\|$/m);
+  assert.match(readme, /^\| Antigravity CLI \| .*plain-text questions.*approvals.*\|$/m);
+  assert.match(readme, /^\| Pi \| .*Plain-text questions.*`ask_user_question`.*\|$/m);
   assert.match(readme, /then\s+OpenCode, then Antigravity/);
   assert.match(readme, /`"antigravity"` or `"pi"` explicitly/);
   assert.match(readme, /^\| `antigravity_model` \|/m);
+  assert.match(readme, /^\| `pi_model` \|/m);
 });
 
-test("the recipe names Antigravity and the agy CLI it may run", () => {
-  assert.match(recipe, /Claude Code, Codex, OpenCode and Antigravity/);
+test("the recipe names all agents and distinguishes the opt-in Pi classifier", () => {
+  assert.match(recipe, /Claude Code, Codex, OpenCode, Antigravity CLI \(`agy`\) and Pi/);
   assert.match(recipe, /`agy`, whichever is installed/);
+  assert.match(recipe, /`"classifier": "pi"`/);
 });
 
-test("the website lists Antigravity: title, descriptions, the hero line, the agents section and the FAQ", () => {
-  assert.match(site, /<title>[^<]*Claude Code, Codex, OpenCode and Antigravity[^<]*<\/title>/);
-  assert.match(site, /<meta name="description" content="[^"]*OpenCode and Antigravity agents/);
-  assert.match(site, /<meta property="og:description" content="[^"]*OpenCode and Antigravity agents/);
-  assert.match(site, /<b class="c4">Antigravity<\/b>/);
-  assert.match(site, /\.works \.c4 \{ color: var\(--anti\); \}/);
-  assert.equal(site.match(/--anti: #[0-9a-f]{6};/g)?.length, 3, "its colour is set for day, night and the forced night theme");
-  assert.match(site, /<h3><i style="background:var\(--anti\)"><\/i>Antigravity<\/h3>/);
-  assert.match(site, /OpenCode 2 and the Antigravity CLI, mixed freely/);
+test("the website lists all agents in the title, descriptions, hero, agent section and FAQ", () => {
+  const headline = /<p class="works">(.*?)<\/p>/s.exec(site)[1];
+  const section = /id="agents">(.*?)<\/section>/s.exec(site)[1];
+  assert.deepEqual([...headline.matchAll(/<b class="c\d+">([^<]+)<\/b>/g)].map(m => m[1]), agents);
+  assert.deepEqual([...section.matchAll(/<\/i>([^<]+)<\/h3>/g)].map(m => m[1]), agents);
+  for (const line of [
+    /<title>(.*?)<\/title>/.exec(site)[1],
+    /<meta name="description" content="([^"]+)"/.exec(site)[1],
+    /<meta property="og:description" content="([^"]+)"/.exec(site)[1],
+    /Which agents does it work with\?<\/summary><p>(.*?)<\/p>/.exec(site)[1],
+  ]) {
+    for (const agent of agents) assert.ok(line.includes(agent), `Missing ${agent} in ${line}`);
+  }
+  for (const [index, key] of [[4, "anti"], [5, "pi"]]) {
+    assert.ok(site.includes(`.works .c${index} { color: var(--${key}); }`));
+    assert.equal(site.match(new RegExp(`--${key}: #[0-9a-f]{6};`, "g"))?.length, 3, `${key} has a colour in every theme`);
+    assert.ok(section.includes(`<i style="background:var(--${key})"></i>${agents[index - 1]}</h3>`));
+  }
   assert.doesNotMatch(site, /Claude Code, Codex and OpenCode/, "no list of three is left");
 });
 
-test("the website's data for search engines is valid and names Antigravity", () => {
+test("the website's data for search engines names every agent", () => {
   const data = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(site)[1]);
   const app = data.find((d) => d["@type"] === "SoftwareApplication");
-  assert.match(app.description, /Antigravity/);
+  assert.equal(app.description, /<meta name="description" content="([^"]+)"/.exec(site)[1]);
   assert.equal(app.softwareVersion, VERSION);
-  const faq = JSON.stringify(data.find((d) => d["@type"] === "FAQPage"));
-  assert.match(faq, /Antigravity/);
+  const faq = data.find((d) => d["@type"] === "FAQPage");
+  const visible = [...site.matchAll(/<summary>(.*?)<\/summary><p>(.*?)<\/p>/gs)]
+    .map(([, question, answer]) => [question, answer.replace(/<\/?code>/g, "")]);
+  assert.deepEqual(faq.mainEntity.map(q => [q.name, q.acceptedAnswer.text]), visible);
 });
 
-test("the in-app notice lists four agents", () => {
+test("the in-app notice lists the automatic classifiers and explains how to select Pi", () => {
   assert.match(NOTICE_TEXT, /Claude Code, Codex, OpenCode or Antigravity CLI/);
+  assert.match(NOTICE_TEXT, /Pi .*"classifier": "pi"/);
   assert.doesNotMatch(NOTICE_TEXT, /three/);
 });
 
