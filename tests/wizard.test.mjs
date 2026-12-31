@@ -16,6 +16,16 @@ test("wizard: a single-question dialog and a plain turn have no tab bar", () => 
   assert.equal(wizardOn(fixture("claude-question")), null);
 });
 
+test("wizard: Claude Code 2.1.358 draws the bar as plain words, and it is still seen", () => {
+  assert.deepEqual(wizardOn(fixture("claude-wizard-2.1.358")), ["Colour", "Size"]);
+  assert.deepEqual(wizardOn(fixture("claude-wizard-2.1.358-second")), ["Colour", "Size"], "a tick after an answered tab is not part of its name");
+});
+
+test("wizard: one question in Claude Code 2.1.358 has no tab bar", () => {
+  assert.equal(wizardOn(fixture("claude-dialog-2.1.358")), null);
+  assert.equal(wizardOn("some text\n  Ask  Colour   Size   Submit\n"), null, "the bar counts only right under the dialog's rule");
+});
+
 test("declined: Esc on a dialog leaves 'User declined' in the current turn", () => {
   assert.equal(declinedOn(fixture("claude-declined-single")), true);
   assert.equal(declinedOn(fixture("claude-declined")), true);

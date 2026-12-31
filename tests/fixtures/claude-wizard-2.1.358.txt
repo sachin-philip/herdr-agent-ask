@@ -1,0 +1,16 @@
+❯ Use the AskUserQuestion tool once with TWO questions in the same call: first 'Which colour?' with options Green, Red,
+  Blue (recommend Green); second 'Which size?' with options Small, Medium, Large (recommend Medium).
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour   Size   Submit
+
+  Which colour?
+  ❯ 1. Green (Recommended)
+       Green is the recommended choice.
+    2. Red
+       Red.
+    3. Blue
+       Blue.
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

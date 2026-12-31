@@ -6,7 +6,7 @@ export const KEY = "asks.state";
 export const SCHEMA = 1;
 export const MAX_ASKS = 60;
 export const KEEP_MS = 24 * 3600 * 1000;
-export const DEFAULTS = { label: "Asks", toast: false, log: "~/.config/herdr-app/decisions/{space}.md", classify: "auto", classifier: "auto", model: "haiku", codex_model: "", trailing_questions: true };
+export const DEFAULTS = { label: "Asks", toast: false, log: "~/.config/herdr-app/decisions/{space}.md", classify: "auto", classifier: "auto", model: "haiku", codex_model: "", antigravity_model: "", trailing_questions: true };
 // toast is off: Herdr already posts "needs you" for a blocked agent; true adds a second toast with the question.
 
 // Claude Code's AskUserQuestion with several questions (a "wizard") draws a tab bar over the
@@ -14,11 +14,16 @@ export const DEFAULTS = { label: "Asks", toast: false, log: "~/.config/herdr-app
 // question and never changes from tab to tab, so a number key plus Enter would answer the next
 // question with whatever is highlighted. The panel never presses keys while that bar is up.
 const TABBAR = /^\s*←\s+(.*[☐☒].*?)\s+→\s*$/;
+// Claude Code 2.1.358 draws the bar without arrows or boxes, right under the dialog's rule:
+// "  Ask  Colour ✔   Size   Submit". One question alone gives "  Ask · Colour": no bar.
+const TABBAR_PLAIN = /^\s*Ask\s{2,}(\S.*?)\s{2,}Submit\s*$/;
 export function wizardOn(text) {
   const lines = (text ?? "").replace(/\r/g, "").split("\n").slice(-40);
   for (let i = lines.length - 1; i >= 0; i--) {
     const m = TABBAR.exec(lines[i]);
     if (m) return m[1].split(/\s{2,}/).map((s) => s.trim().replace(/^[☐☒]\s*/, "")).filter((s) => s && !/^✔/.test(s));
+    const p = i > 0 && /^\s*─{10,}\s*$/.test(lines[i - 1]) ? TABBAR_PLAIN.exec(lines[i]) : null;
+    if (p) return p[1].split(/\s{2,}/).map((s) => s.trim().replace(/\s*✔$/, "")).filter(Boolean);
   }
   return null;
 }

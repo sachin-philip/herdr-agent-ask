@@ -120,6 +120,29 @@ test("a wizard on screen: no key is pressed, the card becomes the notice", async
   assert.equal(a.calls.some((c) => c.startsWith("keys")), false, "nothing pressed");
 });
 
+test("a wizard as Claude Code 2.1.358 draws it: no key is pressed, the card becomes the notice", async () => {
+  const a = agent("t1", { state: "blocked", screen: fixture("claude-wizard-2.1.358") }); a.msg = "answer: Which colour? (Green (Recommended) · Red · Blue)";
+  H.terminals[0].status.msg = a.msg;
+  const ask = { id: "t1:4:wiz2", address: "t1", turn: 4, state: "pending", kind: "DECISION", question: "Which colour?", options: [{ n: 1, label: "Green (Recommended)" }], msg: a.msg, agent: "a", space_name: "S", cwd: "/tmp/x" };
+  update((s) => { s.asks = [ask]; });
+  panel().answer(ask, ask.options[0], cx); await cx.last;
+  const c = state(ask.id);
+  assert.equal(c.wizard, true);
+  assert.deepEqual(c.options, []);
+  assert.match(c.question, /2 questions in one dialog: Colour · Size/);
+  assert.equal(a.calls.some((c) => c.startsWith("keys")), false, "nothing pressed");
+});
+
+test("the engine reads a 2.1.358 wizard off the screen into the notice card", async () => {
+  const a = agent("t1", { state: "blocked", screen: fixture("claude-wizard-2.1.358") });
+  update((s) => { s.asks = [{ id: "t1:4:w2", address: "t1", turn: 4, state: "pending", kind: "DECISION", source: "report", question: "Which colour?", options: [{ n: 1, label: "Green (Recommended)" }], msg: "x" }]; });
+  const e = Object.assign(new Engine(), { config: { classify: "off" } });
+  e.enrich("t1:4:w2", cx); await cx.last;
+  const c = state("t1:4:w2");
+  assert.equal(c.wizard, true);
+  assert.deepEqual(c.options, []);
+});
+
 test("the engine reads a wizard off the screen into the notice card", async () => {
   const a = agent("t1", { state: "blocked", screen: fixture("claude-wizard") });
   update((s) => { s.asks = [{ id: "t1:4:w", address: "t1", turn: 4, state: "pending", kind: "DECISION", source: "report", question: "Which colour?", options: [{ n: 1, label: "Green (Recommended)" }], msg: "x" }]; });

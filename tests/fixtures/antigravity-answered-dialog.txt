@@ -1,0 +1,34 @@
+      ▄▀▀▄        Antigravity CLI 1.6.5
+     ▀▀▀▀▀▀       you@example.com (Google AI Pro · Trial)
+    ▀▀▀▀▀▀▀▀      Gemini Helium (High)
+   ▄▀▀    ▀▀▄     ~/project
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Ask me one question as plain text, no tool: should the build use esbuild or tsc?
+  Recommend esbuild. List both answers as bullets. Do not run any command. Then stop and
+  wait.
+
+  Should the build use esbuild or tsc?
+
+  • esbuild (recommended)
+  • tsc
+
+────────────────────────────────────────────────────────────
+> Reply with exactly this sentence and nothing else: The build passed and nothing is open.
+
+  The build passed and nothing is open.
+
+────────────────────────────────────────────────────────────
+> Use your ask-question tool with ONE question: 'Which colour?' with options Green, Red,
+  Blue. Recommend Green. After I answer, reply only: Noted.
+
+? Which colour?
+> Red
+
+  Noted.
+
+───────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                 auto · Gemini Helium · high

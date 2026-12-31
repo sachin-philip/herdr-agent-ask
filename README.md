@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  One inbox for <strong>Claude Code</strong>, <strong>Codex</strong> and <strong>OpenCode</strong>.<br>
+  One inbox for <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>OpenCode</strong> and <strong>Antigravity</strong>.<br>
   Answer questions and approve requests from other spaces without leaving your terminal.
 </p>
 
@@ -34,7 +34,7 @@
 
 Open **Herdr Desktop 0.1.19 or later**. Asks runs in the desktop app only.
 For OpenCode, use OpenCode 2 on the same computer and make sure Herdr can find
-`opencode` on its PATH.
+`opencode` on its PATH. For Antigravity, use the Antigravity CLI (`agy`) 1.6 or later.
 
 **Model access and privacy.** Asks uses `hc` to read terminal output and send replies.
 By default, it can send an agent’s last message or an unrecognized dialog to a model
@@ -125,6 +125,7 @@ You can mix agents in one space. Asks watches for new requests even when the pan
 |---|---|---|
 | Claude Code | Permission prompts, choices and questions in plain text | Asks reads status reports and terminal output. For a dialog with several tabs, use **Open terminal** to answer each question. |
 | Codex | Questions at the end of a turn, including suggested answers | Replies go back as messages. Codex approval dialogs haven’t been verified as cards. |
+| Antigravity | Question dialogs, questions in plain text, command approvals and error stops | Asks reads status reports and terminal output of the Antigravity CLI (`agy`). A dialog with several questions gives one card per question, in turn. An approval card offers **Allow** and **Deny**; the “always allow” choices and trusting a folder stay in the terminal. Tested with agy 1.6.5. |
 | OpenCode | Forms, questions in plain text and permission requests, including those from sub-agents | Asks uses `opencode api` for local sessions. Forms can have multiple questions and multiple selections. Tested with OpenCode 2.6.7. |
 
 **Several questions in one message** appear on one card. Expand each question,
@@ -147,6 +148,13 @@ Before sending keys, Asks checks that the original dialog is still open. It send
 the option number through `hc` and presses Enter if needed. If you already answered
 in the terminal, the card closes. OpenCode requests go through its API.
 
+Antigravity's dialogs take the number key alone, so Asks never presses Enter there. Its
+status report names only the first of several questions, so Asks reads the screen to see
+which question is up and presses a key only while that question is the one on the card.
+A typed answer goes through the dialog's **Write-in** choice. When Antigravity starts it
+can report “Sign in required” for a moment: a logged-out card appears only if that
+report stays for five seconds.
+
 When a pasted reply fails to start a turn, Asks checks for unsent input and retries
 delivery. If the card turns red, choose **Retry**. A late response can still mark
 the reply delivered. After ten minutes an unresolved failure moves to history as
@@ -166,7 +174,7 @@ This example keeps dialog detection and disables model calls by Asks.
 ```
 
 With classification enabled, Asks looks for Claude Code first, then Codex, then
-OpenCode. The classifier can differ from the agent that asked. For example, set
+OpenCode, then Antigravity. The classifier can differ from the agent that asked. For example, set
 `"classifier": "codex"` to send classification requests through Codex.
 Without a supported CLI, Asks can still handle recognized dialogs but cannot
 classify ordinary prose.
@@ -178,10 +186,11 @@ classify ordinary prose.
 |---|---|---|
 | `label` | `"Asks"` | Button and panel title. |
 | `classify` | `"auto"` | Classify likely questions in prose and unresolved dialogs. Use `"always"` to also classify parsed terminal dialogs or `"off"` to disable model calls. |
-| `classifier` | `"auto"` | Choose `"claude"`, `"codex"` or `"opencode"` explicitly. |
+| `classifier` | `"auto"` | Choose `"claude"`, `"codex"`, `"opencode"` or `"antigravity"` explicitly. |
 | `model` | `"haiku"` | Claude model for classification. |
 | `codex_model` | `""` | Override the default Codex model. |
 | `opencode_model` | `""` | Override the OpenCode model with `"provider/model"`. |
+| `antigravity_model` | `""` | Override the model Antigravity classifies with. Each classification is saved by `agy` as a conversation; `agy conversations clean` removes old ones. |
 | `trailing_questions` | `true` | Set to `false` to skip questions in finished messages while keeping dialog detection. |
 | `log` | `"~/.config/herdr-app/decisions/{space}.md"` | Path for answers. Use `""` to turn off logging. |
 | `toast` | `false` | Add a notification with the question alongside Herdr’s own alert. |
@@ -220,7 +229,7 @@ npm test
 npm run check
 ```
 
-The tests cover parsing, classification, OpenCode, state and delivery using fixtures
+The tests cover parsing, classification, OpenCode, Antigravity, state and delivery using fixtures
 and stubs. The second command loads each mod in Herdr’s checker and requires
 `herdr-app` on your PATH.
 
@@ -230,6 +239,6 @@ See [the harness](scripts/e2e.py) for individual cases.
 
 Detection runs in `tabs-asks` and the panel lives in `asks`. The two sidebar mods
 are `sheet-side-asks` and `spaces-asks`. Mods can only import from their own
-folder, so keep both copies of `state.js` and `opencode.js` identical.
+folder, so keep both copies of `state.js`, `opencode.js` and `antigravity.js` identical.
 
 [Layout recipe](RECIPE.md) · [Design decisions](docs/decisions.md) · [Roadmap](docs/PRD.md) · [MIT license](LICENSE)

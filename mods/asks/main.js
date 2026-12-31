@@ -4,7 +4,8 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, focused, panes, run, theme, hc, exec, nextCommand, appHome, props } from "herdr";
-import { readState, update, stillAsking, stillIdle, liveTerminal, wizardOn, declinedOn, logAnswer, age, loadConfig } from "./state.js";
+import { readState, update, stillAsking, stillIdle, liveTerminal, statusOf, wizardOn, declinedOn, logAnswer, age, loadConfig } from "./state.js";
+import { antigravityDialog, antigravityApproval } from "./antigravity.js";
 import { reply } from "./opencode.js";
 
 // How long the panel waits for the agent to react to an answer. hc holds a paste or key
@@ -152,6 +153,8 @@ export default class Asks extends View {
     const sentTurn = liveTerminal(ask.address)?.turn ?? ask.turn ?? 0;
     this.set(ask.id, { state: "sending", answer: option.label, chosen: option, error: null, sent_turn: sentTurn, sent_at: Date.now() });
     const same = (g) => g.state === "blocked" && g.msg === ask.msg && g.turn <= sentTurn;
+    if (ask.app === "antigravity" && ask.kind === "APPROVAL") return this.deliver(ask, cx, (sleep) => this.pressApproval(ask, option, sleep, same));
+    if (ask.app === "antigravity" && ask.kind !== "APPROVAL") return this.deliver(ask, cx, (sleep) => this.pressAntigravity(ask, option, sleep, same));
     this.deliver(ask, cx, async (sleep) => {
       // The screen first, every time (also on Retry and asks.accept): a wizard's tab bar means
       // the report's one question is not the whole dialog, and a key would answer the wrong one.
@@ -169,17 +172,86 @@ export default class Asks extends View {
     });
   }
 
+  // Antigravity's approval: Allow or Deny, by the number that answer has on screen right now,
+  // and never an Enter (the cursor starts on yes). A Deny from the card is an answer, although
+  // the screen then says the call was declined.
+  async pressApproval(ask, option, sleep, same) {
+    const r0 = await hc(["read", ask.address, "--json"]);
+    const a = r0.code === 0 ? antigravityApproval(JSON.parse(r0.stdout).text ?? "") : null;
+    const deny = option.label === "Deny";
+    if (!a || (deny ? a.deny : a.allow).n !== option.n) throw new Error("Not sent: the approval on screen is not the one on this card. Answer it in the terminal.");
+    const r = await hc(["keys", ask.address, String(option.n)]);
+    if (r.code !== 0) throw new Error(one(r.stderr) || "Could not press the key");
+    const g = await this.settle(ask.address, sleep, (g) => !same(g));
+    if (g && same(g)) return { state: "blocked", msg: ask.msg };
+    return { ...(g ?? {}), denied: deny };
+  }
+
+  // Antigravity's question dialog: the number key answers the question on screen and moves to
+  // the next one (the last one submits). Its report does not change between questions, so the
+  // screen decides: the key is pressed only while this card's question is the one up, and never
+  // followed by Enter, which would take whatever the cursor is on in the next question.
+  async pressAntigravity(ask, option, sleep, same) {
+    const up = async () => { const r = await hc(["read", ask.address, "--json"]); return r.code === 0 ? antigravityDialog(JSON.parse(r.stdout).text ?? "") : null; };
+    const mine = (d) => Boolean(d) && d.question === ask.question && (!ask.step || d.n === ask.step.n) && !d.typing;
+    const d = await up();
+    if (!mine(d)) throw new Error("Not sent: another question is on screen now. Answer it in the terminal.");
+    if (!d.options.some((o) => o.n === option.n && o.label === option.label)) throw new Error("Not sent: the answers on screen changed. Answer it in the terminal.");
+    const r = await hc(["keys", ask.address, String(option.n)]);
+    if (r.code !== 0) throw new Error(one(r.stderr) || "Could not press the key");
+    for (let waited = 0; waited < SETTLE_MS; waited += 300) {
+      await sleep(300);
+      const g = await this.settle(ask.address, sleep, (g) => !same(g), 0);
+      if (g && !same(g)) return g;                    // the dialog closed: it was the last question
+      if (ask.step && !mine(await up())) return { state: "stepped" };   // the next question is up
+    }
+    return { state: "blocked", msg: ask.msg };
+  }
+
+  // Your own words as the answer to Antigravity's dialog: its "Write-in..." choice opens a text
+  // field, and only there is the text typed. Typed straight into the list, a digit in the text
+  // would pick an answer. No Write-in choice, or the field does not open: nothing is typed.
+  async typeAntigravity(ask, text, sleep, sentTurn) {
+    const up = async () => { const r = await hc(["read", ask.address, "--json"]); return r.code === 0 ? antigravityDialog(JSON.parse(r.stdout).text ?? "") : null; };
+    const mine = (d) => Boolean(d) && d.question === ask.question && (!ask.step || d.n === ask.step.n);
+    const same = (g) => g.state === "blocked" && g.msg === ask.msg && g.turn <= sentTurn;
+    let d = await up();
+    if (!mine(d)) throw new Error("Not sent: another question is on screen now. Answer it in the terminal.");
+    if (!d.typing) {
+      if (!d.writeIn) throw new Error("Not sent: this dialog takes no typed answer. Pick one of its answers, or answer in the terminal.");
+      const r = await hc(["keys", ask.address, String(d.writeIn)]);
+      if (r.code !== 0) throw new Error(one(r.stderr) || "Could not press the key");
+      for (let waited = 0; waited < 3000 && !(mine(d) && d.typing); waited += 300) { await sleep(300); d = await up(); }
+      if (!(mine(d) && d.typing)) throw new Error("Not sent: the text field did not open. Answer it in the terminal.");
+    }
+    const r = await hc(["send", "--force", ask.address, text.replace(/\s*\n\s*/g, " ")]);
+    if (r.code !== 0) throw new Error(one(r.stderr) || "Could not send the answer");
+    for (let waited = 0; waited < SETTLE_MS; waited += 300) {
+      await sleep(300);
+      const g = await this.probe(ask.address);
+      if (g && !same(g)) return g;
+      const now = await up();
+      if (ask.step && !(mine(now))) return { state: "stepped" };
+    }
+    return { state: "blocked", msg: ask.msg };
+  }
+
   // Free text into a dialog (Claude Code's question dialog takes typed text as its own answer) or to an idle agent.
   sendText(ask, text, cx) {
     if (ask.request) return this.respond(ask, ask.request.type === "form" ? { answer: { [ask.field]: text } } : { text }, text, cx);
     const live = stillAsking(ask);
     if (!live && !stillIdle(ask)) return this.set(ask.id, { state: "stale", note: ask.stopped ? "Continued in terminal" : ask.delivery === "send" ? "Answered in terminal" : "Resolved in terminal", ended_at: Date.now() });
+    const was = statusOf(liveTerminal(ask.address));
     const sentTurn = liveTerminal(ask.address)?.turn ?? ask.turn ?? 0;
     this.set(ask.id, { state: "sending", answer: text, chosen: { text }, error: null, sent_turn: sentTurn, sent_at: Date.now() });
     this.other = null; this.input.set_value(""); this.otherText = "";
     // Taken: the turn moved on, or (idle agent) it is no longer idle, or (dialog) the dialog is gone.
     // (A stopped agent that still reports its error on the same turn has not taken it either.)
-    const taken = (g) => g.turn > sentTurn || (live ? !(g.state === "blocked" && g.msg === ask.msg) : !(g.state === "idle" || g.state === "done" || (ask.stopped && g.state === "error")));
+    if (live && ask.app === "antigravity" && ask.kind !== "APPROVAL") return this.deliver(ask, cx, (sleep) => this.typeAntigravity(ask, text, sleep, sentTurn));
+    // Antigravity after an error stop: once it no longer reports the error it has taken the
+    // message, also when its turn count has not moved yet (seen live: idle on the same turn).
+    const leftError = (g) => Boolean(ask.stopped) && ask.app === "antigravity" && was === "error" && g.state !== "error";
+    const taken = (g) => g.turn > sentTurn || leftError(g) || (live ? !(g.state === "blocked" && g.msg === ask.msg) : !(g.state === "idle" || g.state === "done" || (ask.stopped && g.state === "error")));
     this.deliver(ask, cx, async (sleep) => {
       // `hc send --json` reports whether the message started a turn. Codex now and then drops
       // a paste (seen on fresh agents, not reproducible on demand): when nothing started and the
@@ -218,7 +290,7 @@ export default class Asks extends View {
         if (g && g.state === "blocked" && g.msg === ask.msg) throw new Error("Not delivered: the agent did not react. Retry sends it again, or answer in the terminal.");
         // A dialog that closed because the person said no in the terminal is not an answer.
         const rd = await hc(["read", ask.address, "--json"]);
-        if (rd.code === 0 && declinedOn(JSON.parse(rd.stdout).text ?? "")) { this.set(ask.id, { state: "stale", note: "Declined in terminal", ended_at: Date.now(), answer: null }); return; }
+        if (!g?.denied && rd.code === 0 && declinedOn(JSON.parse(rd.stdout).text ?? "")) { this.set(ask.id, { state: "stale", note: "Declined in terminal", ended_at: Date.now(), answer: null }); return; }
         const now = Date.now();
         this.set(ask.id, { state: "delivered", answered_at: now, error: null });
         await logAnswer(readState().asks.find((a) => a.id === ask.id) ?? ask, this.config, now);
