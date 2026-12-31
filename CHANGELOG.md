@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 · 2026-12-29
+## 0.6.0 · 2026-12-31
 
 - **Antigravity.** The Antigravity CLI (`agy`) gets what Claude Code and Codex have. A turn
   that ends in a plain-text question becomes a card and the answer is typed back. A question
