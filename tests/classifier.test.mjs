@@ -94,3 +94,19 @@ test("the notice survives the engine's tick and goes once a CLI turns up", async
   await engine().backend();
   assert.equal(readState().asks.some((a) => a.id === NOTICE_ID), false, "gone once claude is found");
 });
+
+test("pi when the config says so: headless, stdin closed, JSON lifted out of the reply", async () => {
+  const calls = [];
+  H.exec = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    if (args[1]?.includes("command -v pi")) return { code: 0, stdout: "pi\n", stderr: "" };
+    return { code: 0, stdout: `Here it is:\n${JSON.stringify(JSON.parse(CLAUDE_OUT).structured_output, null, 2)}\n`, stderr: "" };
+  };
+  const out = await engine({ classifier: "pi", pi_model: "some/model" }).classify("Tabs or spaces?", { app: "pi" }, "message");
+  assert.deepEqual(out.options, ["Tabs", "Spaces"]);
+  const call = calls.at(-1);
+  assert.equal(call[0], "sh");
+  assert.match(call[2], /pi "\$@" < \/dev\/null/, "an open stdin makes pi -p wait forever");
+  assert.deepEqual(call.slice(4, -1), ["-p", "--no-tools", "--no-session", "--model", "some/model"]);
+  assert.match(call.at(-1), /Tabs or spaces\?/);
+});

@@ -5,11 +5,11 @@ import { terminals, agents, focused, hc, exec, notify, appHome } from "herdr";
 import { readState, update, hash, statusOf, reportOf, msgOf, agentName, wizardOn, declinedOn, logAnswer, MAX_ASKS, KEEP_MS } from "./state.js";
 import { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage, parseGrill } from "./parse.js";
 import { isOpencode, sessionsOf, pendingOf, describe, wroteSince, generate } from "./opencode.js";
-export { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage, parseClaudeMessage, parseCodexMessage, parseGrill } from "./parse.js";
+export { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage, parseClaudeMessage, parseCodexMessage, parsePiMessage, parseGrill } from "./parse.js";
 const MAX_CHECKED = 300;
 // The card shown when no CLI that can run the classifier is on the machine.
 export const NOTICE_ID = "notice:no-classifier";
-export const NOTICE_TEXT = "Asks reads plain-text questions with the Claude Code, Codex or OpenCode CLI, and none is on this machine. Only those three agents are supported for now; dialogs still work. More agents are coming: ask for yours at github.com/sachin-philip/herdr-agent-ask/issues.";
+export const NOTICE_TEXT = "Asks reads plain-text questions with the Claude Code, Codex or OpenCode CLI, and none is on this machine. Pi works too when it is installed: set \"classifier\": \"pi\" in asks.json. Dialogs still work either way. More agents are coming: ask for yours at github.com/sachin-philip/herdr-agent-ask/issues.";
 const noticeAsk = (now) => ({ id: NOTICE_ID, notice: true, address: null, pane: null, space: null, space_name: "", agent: "Asks", program: null, app: null, cwd: null, turn: 0, msg: "",
   detected_at: now, state: "pending", kind: "NOTICE", question: NOTICE_TEXT, options: [], recommended: null, context: "", raw: "", source: "none", confidence: 1, enriched: true,
   answer: null, answered_at: null, error: null, note: null });
@@ -170,6 +170,9 @@ export class Engine {
             patch.options = parsed.options;
           }
           if (parsed.question && ask.kind === "APPROVAL") patch.question = `${parsed.question} ${ask.question}`.trim();
+          // pi's ask_user_question reports only "Waiting for your answer", never the question: take
+          // it from the screen. Other agents' reports carry the full text, so theirs stays.
+          if (parsed.question && ask.kind === "QUESTION" && ask.app === "pi") patch.question = parsed.fullQuestion;
         } else if (parsed.options.length) {
           patch.options = parsed.options; patch.source = "screen"; patch.confidence = 0.7;
           patch.kind = parsed.options.some((o) => /^yes\b/i.test(o.label)) && parsed.options.some((o) => /^no\b/i.test(o.label)) ? "APPROVAL" : "DECISION";
@@ -353,14 +356,17 @@ export class Engine {
       "Screen (last lines):", "```", text.split("\n").slice(-45).join("\n").slice(-6000), "```",
     ].join("\n");
     const backend = await this.backend();
-    if (!backend) { this.debug("no classifier: none of claude, codex and opencode is on PATH"); return null; }
+    if (!backend) { this.debug("no classifier: no CLI for it on PATH"); return null; }
     try {
-      const o = backend === "opencode" ? await generate(`${prompt}\nReturn one JSON object matching this schema: ${SCHEMA}`, this.config?.opencode_model) : backend === "codex" ? await this.askCodex(prompt) : await this.askClaude(prompt);
+      const o = backend === "opencode" ? await generate(`${prompt}\nReturn one JSON object matching this schema: ${SCHEMA}`, this.config?.opencode_model)
+        : backend === "codex" ? await this.askCodex(prompt)
+        : backend === "pi" ? await this.askPi(prompt)
+        : await this.askClaude(prompt);
       return o && Array.isArray(o.options) ? o : null;
     } catch (e) { this.debug(`${backend} threw: ${e?.message ?? e}`); return null; }
   }
 
-  // Which CLI runs the classifier: `classifier` in asks.json (`claude`, `codex` or `opencode`), or `auto`:
+  // Which CLI runs the classifier: `classifier` in asks.json (`claude`, `codex`, `opencode` or `pi`), or `auto`:
   // claude when installed, else codex, else opencode, else nothing (and a one-time notice asking for an issue
   // so another agent's CLI can be added). Looked up once; reset when the config is reloaded.
   async backend() {
@@ -368,6 +374,7 @@ export class Engine {
     if (want === "claude") return "claude";
     if (want === "opencode") return "opencode";
     if (want === "codex") return (await this.codexBin()) ? "codex" : null;
+    if (want === "pi") return (await this.piBin()) ? "pi" : null;
     if (this._backend !== undefined) return this._backend;
     const r = await exec("sh", ["-c", "command -v claude >/dev/null 2>&1 && echo claude"]);
     this._backend = r.code === 0 && /claude/.test(r.stdout) ? "claude" : (await this.codexBin()) ? "codex" : (await exec("sh", ["-c", "command -v opencode"])).code === 0 ? "opencode" : null;
@@ -381,6 +388,13 @@ export class Engine {
       if (found && has) s.asks = s.asks.filter((a) => a.id !== NOTICE_ID);
     });
     return this._backend;
+  }
+
+  // pi on PATH: headless mode runs the same prompt through whatever model pi is configured
+  // with (or `pi_model`), no tools and no session file.
+  async piBin() {
+    const r = await exec("sh", ["-c", "command -v pi >/dev/null 2>&1 && echo pi"]);
+    return r.code === 0 && /pi/.test(r.stdout) ? "pi" : null;
   }
 
   // The newest codex on this machine: Codex's own installer leaves an older copy in
@@ -433,6 +447,19 @@ export class Engine {
     const lines = r.stdout.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("{"));
     for (let i = lines.length - 1; i >= 0; i--) { try { return JSON.parse(lines[i]); } catch {} }
     this.debug(`codex gave no JSON: ${one(r.stdout).slice(0, 200)}`);
+    return null;
+  }
+
+  // pi has no schema flag, so the prompt's "Return JSON only" does the work and the object is
+  // lifted out of the reply text (pi pretty-prints it, so line-by-line parsing will not do).
+  // stdin is closed, or pi waits on it.
+  async askPi(prompt) {
+    const model = this.config?.pi_model ? ["--model", this.config.pi_model] : [];
+    const r = await exec("sh", ["-c", 'exec pi "$@" < /dev/null', "asks", "-p", "--no-tools", "--no-session", ...model, prompt]);
+    if (r.code !== 0) { this.debug(`pi exit ${r.code}: ${one(r.stderr).slice(0, 200)} ${one(r.stdout).slice(0, 20)}`); return null; }
+    const a = r.stdout.indexOf("{"), b = r.stdout.lastIndexOf("}");
+    if (a >= 0 && b > a) { try { return JSON.parse(r.stdout.slice(a, b + 1)); } catch {} }
+    this.debug(`pi gave no JSON: ${one(r.stdout).slice(0, 200)}`);
     return null;
   }
 }

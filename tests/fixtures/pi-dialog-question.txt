@@ -1,0 +1,20 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Database
+
+ Which database should the new service use?
+
+❯ 1. Postgres (recommended)
+     Recommended option for the new service's database.
+  2. SQLite
+     File-based, zero-configuration database.
+  3. MySQL
+     Widely used relational database server.
+  4. Type something.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel · Ctrl+] to collapse
+~/git/herdr-agent-ask (feat/pi-parser-and-classifier)
+↑9.3k ↓296 7.5%/128k (auto)                                                                                                                                                (aibox) qwen4-35b-a3b-unbound
+● 🐴 ponytail: ⚡ FULL

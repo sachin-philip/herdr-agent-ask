@@ -126,6 +126,7 @@ You can mix agents in one space. Asks watches for new requests even when the pan
 | Claude Code | Permission prompts, choices and questions in plain text | Asks reads status reports and terminal output. For a dialog with several tabs, use **Open terminal** to answer each question. |
 | Codex | Questions at the end of a turn, including suggested answers | Replies go back as messages. Codex approval dialogs haven’t been verified as cards. |
 | OpenCode | Forms, questions in plain text and permission requests, including those from sub-agents | Asks uses `opencode api` for local sessions. Forms can have multiple questions and multiple selections. Tested with OpenCode 2.6.7. |
+| pi | Questions in plain text and `ask_user_question` dialogs | pi doesn’t mark the prompts you send, so the classifier also sees your own text. Answers to plain-text questions go back as messages. |
 
 **Several questions in one message** appear on one card. Expand each question,
 draft your answers and choose **Send answers**. The reply asks the agent to revisit
@@ -171,6 +172,11 @@ OpenCode. The classifier can differ from the agent that asked. For example, set
 Without a supported CLI, Asks can still handle recognized dialogs but cannot
 classify ordinary prose.
 
+pi can run the classifier too, but only when you set `"classifier": "pi"`. Asks then
+calls `pi -p` without tools or a saved session, using pi’s configured model. `pi` has to
+be on the `PATH` Herdr sees. A copy that npm put under a Node version manager such as
+fnm may be missing there.
+
 <details>
 <summary>All settings and defaults</summary>
 
@@ -178,10 +184,11 @@ classify ordinary prose.
 |---|---|---|
 | `label` | `"Asks"` | Button and panel title. |
 | `classify` | `"auto"` | Classify likely questions in prose and unresolved dialogs. Use `"always"` to also classify parsed terminal dialogs or `"off"` to disable model calls. |
-| `classifier` | `"auto"` | Choose `"claude"`, `"codex"` or `"opencode"` explicitly. |
+| `classifier` | `"auto"` | Choose `"claude"`, `"codex"`, `"opencode"` or `"pi"` explicitly. |
 | `model` | `"haiku"` | Claude model for classification. |
 | `codex_model` | `""` | Override the default Codex model. |
 | `opencode_model` | `""` | Override the OpenCode model with `"provider/model"`. |
+| `pi_model` | `""` | Override pi’s configured model. |
 | `trailing_questions` | `true` | Set to `false` to skip questions in finished messages while keeping dialog detection. |
 | `log` | `"~/.config/herdr-app/decisions/{space}.md"` | Path for answers. Use `""` to turn off logging. |
 | `toast` | `false` | Add a notification with the question alongside Herdr’s own alert. |
