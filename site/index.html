@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Asks for Herdr: one inbox for Claude Code, Codex and OpenCode questions</title>
-<meta name="description" content="Asks collects the questions and permission requests your Claude Code, Codex and OpenCode agents raise in Herdr, even ones written as plain text, and turns each into a card you can answer from one side panel.">
+<title>Asks for Herdr: one inbox for Claude Code, Codex, OpenCode and Antigravity questions</title>
+<meta name="description" content="Asks collects the questions and permission requests your Claude Code, Codex, OpenCode and Antigravity agents raise in Herdr, even ones written as plain text, and turns each into a card you can answer from one side panel.">
 <link rel="canonical" href="https://asksforherdr.dev/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='147 137 960 960'%3E%3Cpath fill='%23d98600' fill-rule='evenodd' d='M385 360 C393 283 481 220 556 237 Q507 275 487 319 Q432 324 385 360 Z M479 364 C381 372 267 477 226 559 C183 644 232 696 324 708 Q371 714 382 721 C301 822 385 956 498 936 C557 1035 693 1048 775 963 L881 1023 Q904 1034 901 1008 L885 924 C960 895 997 822 979 746 C1084 671 1052 516 930 473 C970 293 801 166 637 220 C563 244 519 303 520 349 C521 391 562 403 572 384 C630 280 835 277 838 439 C840 512 797 547 750 570 C716 586 707 597 700 618 C690 653 625 653 627 604 C629 545 680 529 717 508 C784 470 753 389 691 394 C658 396 636 416 618 434 C577 475 479 442 479 364 Z M386 475 L432 509 Q447 522 432 536 L386 571 C368 584 352 559 368 547 L400 523 L368 499 C352 487 368 462 386 475 Z M470 517 H517 A15 15 0 0 1 517 547 H470 A15 15 0 0 1 470 517 Z M704 703 A40 40 0 1 1 624 703 A40 40 0 1 1 704 703 Z'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#eef0f3" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Asks for Herdr. Many agents, one inbox.">
-<meta property="og:description" content="Asks collects the questions and permission requests your Claude Code, Codex and OpenCode agents raise in Herdr, even ones written as plain text, and turns each into a card you can answer from one side panel.">
+<meta property="og:description" content="Asks collects the questions and permission requests your Claude Code, Codex, OpenCode and Antigravity agents raise in Herdr, even ones written as plain text, and turns each into a card you can answer from one side panel.">
 <meta property="og:url" content="https://asksforherdr.dev/">
 <meta property="og:image" content="https://raw.githubusercontent.com/sachin-philip/herdr-agent-ask/main/docs/preview-0.5.png">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Asks for Herdr", "description": "Asks collects the questions and permission requests your Claude Code, Codex and OpenCode agents raise in Herdr, even ones written as plain text, and turns each into a card you can answer from one side panel.", "url": "https://asksforherdr.dev/", "applicationCategory": "DeveloperApplication", "softwareRequirements": "Herdr Desktop 0.1.19 or later", "softwareVersion": "0.5.0", "license": "https://opensource.org/licenses/MIT", "downloadUrl": "https://github.com/sachin-philip/herdr-agent-ask", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does Asks ever answer for me?", "acceptedAnswer": {"@type": "Answer", "text": "No. A card is answered when you pick an option or type a reply. There is one optional command, asks.accept, that takes the recommended option; it has no shortcut unless you give it one."}}, {"@type": "Question", "name": "Which agents does it work with?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code, Codex and OpenCode 2, mixed freely in one space. Asks keeps watching while the panel is closed, and the button shows how many are waiting here and elsewhere."}}, {"@type": "Question", "name": "How does it find a question written as plain text?", "acceptedAnswer": {"@type": "Answer", "text": "When an agent finishes a turn, Asks looks for a question in its last message and asks a small model whether the agent really needs a reply. That filters out rhetorical questions and offers like “let me know”."}}, {"@type": "Question", "name": "Does that cost me tokens?", "acceptedAnswer": {"@type": "Answer", "text": "It can. The check runs through a CLI you already signed in to, Claude Code first, then Codex, then OpenCode, so it counts toward that account’s usage. Set \"classify\": \"off\" in ~/.config/herdr-app/asks.json and Asks makes no model calls; dialogs and menus are still recognized."}}, {"@type": "Question", "name": "What if I already answered in the terminal?", "acceptedAnswer": {"@type": "Answer", "text": "The card closes. Before sending anything, Asks checks that the original dialog is still open."}}, {"@type": "Question", "name": "Where do my answers go?", "acceptedAnswer": {"@type": "Answer", "text": "Back to the agent that asked, and into a Markdown log per space at ~/.config/herdr-app/decisions/{space}.md. You can move the log or turn it off."}}, {"@type": "Question", "name": "What do I need to run it?", "acceptedAnswer": {"@type": "Answer", "text": "Herdr Desktop 0.1.19 or later. Asks runs in the desktop app only. The terminal installer needs Node.js 18 or later."}}, {"@type": "Question", "name": "How do I remove it?", "acceptedAnswer": {"@type": "Answer", "text": "Run node install.mjs --uninstall from the cloned repository. Your original layout was never changed, so it is still there."}}]}]</script>
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Asks for Herdr", "description": "Asks collects the questions and permission requests your Claude Code, Codex, OpenCode and Antigravity agents raise in Herdr, even ones written as plain text, and turns each into a card you can answer from one side panel.", "url": "https://asksforherdr.dev/", "applicationCategory": "DeveloperApplication", "softwareRequirements": "Herdr Desktop 0.1.19 or later", "softwareVersion": "0.6.0", "license": "https://opensource.org/licenses/MIT", "downloadUrl": "https://github.com/sachin-philip/herdr-agent-ask", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does Asks ever answer for me?", "acceptedAnswer": {"@type": "Answer", "text": "No. A card is answered when you pick an option or type a reply. There is one optional command, asks.accept, that takes the recommended option; it has no shortcut unless you give it one."}}, {"@type": "Question", "name": "Which agents does it work with?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code, Codex, OpenCode 2 and the Antigravity CLI, mixed freely in one space. Asks keeps watching while the panel is closed, and the button shows how many are waiting here and elsewhere."}}, {"@type": "Question", "name": "How does it find a question written as plain text?", "acceptedAnswer": {"@type": "Answer", "text": "When an agent finishes a turn, Asks looks for a question in its last message and asks a small model whether the agent really needs a reply. That filters out rhetorical questions and offers like “let me know”."}}, {"@type": "Question", "name": "Does that cost me tokens?", "acceptedAnswer": {"@type": "Answer", "text": "It can. The check runs through a CLI you already signed in to, Claude Code first, then Codex, then OpenCode, then Antigravity, so it counts toward that account’s usage. Set \"classify\": \"off\" in ~/.config/herdr-app/asks.json and Asks makes no model calls; dialogs and menus are still recognized."}}, {"@type": "Question", "name": "What if I already answered in the terminal?", "acceptedAnswer": {"@type": "Answer", "text": "The card closes. Before sending anything, Asks checks that the original dialog is still open."}}, {"@type": "Question", "name": "Where do my answers go?", "acceptedAnswer": {"@type": "Answer", "text": "Back to the agent that asked, and into a Markdown log per space at ~/.config/herdr-app/decisions/{space}.md. You can move the log or turn it off."}}, {"@type": "Question", "name": "What do I need to run it?", "acceptedAnswer": {"@type": "Answer", "text": "Herdr Desktop 0.1.19 or later. Asks runs in the desktop app only. The terminal installer needs Node.js 18 or later."}}, {"@type": "Question", "name": "How do I remove it?", "acceptedAnswer": {"@type": "Answer", "text": "Run node install.mjs --uninstall from the cloned repository. Your original layout was never changed, so it is still there."}}]}]</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Figtree:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -23,7 +23,7 @@
 :root {
   /* Day: cool paper, ink type, a deeper amber so "one" still carries. */
   --bg: #eef0f3; --ink: #12151a; --soft: #353c47; --muted: #5c6573; --line: #cfd5de; --edge: #aab3c0;
-  --one: #d98600; --on-one: #1c1300; --claude: #cf5f33; --codex: #4f5fe0; --open: #1f9274; --panel: #ffffff;
+  --one: #d98600; --on-one: #1c1300; --claude: #cf5f33; --codex: #4f5fe0; --open: #1f9274; --anti: #7a52c7; --panel: #ffffff;
   --q-bg: #fbe9bd; --q-ink: #7a5200; --a-bg: #fbd5d1; --a-ink: #9b2c22; --d-bg: #d5e4fb; --d-ink: #1f4f96;
   --display: "Big Shoulders Display", Impact, "Arial Narrow", sans-serif;
   --body: Figtree, "Helvetica Neue", Arial, sans-serif;
@@ -33,14 +33,14 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0b0e13; --ink: #eceae4; --soft: #c3c8d1; --muted: #8b93a1; --line: #222834; --edge: #3a4252;
-    --one: #f4b740; --on-one: #191203; --claude: #e8825a; --codex: #7c8cff; --open: #9fd8c4; --panel: #121722;
+    --one: #f4b740; --on-one: #191203; --claude: #e8825a; --codex: #7c8cff; --open: #9fd8c4; --anti: #b79cf5; --panel: #121722;
     --q-bg: #4c3b12; --q-ink: #ffd98a; --a-bg: #53231f; --a-ink: #ffb3ad; --d-bg: #1f365c; --d-ink: #a9cbff;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
     --bg: #0b0e13; --ink: #eceae4; --soft: #c3c8d1; --muted: #8b93a1; --line: #222834; --edge: #3a4252;
-    --one: #f4b740; --on-one: #191203; --claude: #e8825a; --codex: #7c8cff; --open: #9fd8c4; --panel: #121722;
+    --one: #f4b740; --on-one: #191203; --claude: #e8825a; --codex: #7c8cff; --open: #9fd8c4; --anti: #b79cf5; --panel: #121722;
     --q-bg: #4c3b12; --q-ink: #ffd98a; --a-bg: #53231f; --a-ink: #ffb3ad; --d-bg: #1f365c; --d-ink: #a9cbff;
     color-scheme: dark;
 }
@@ -92,7 +92,7 @@ h1 em { font-style: normal; color: var(--one); }
 .go.alt:hover { box-shadow: inset 0 0 0 2px var(--ink); }
 .works { margin-top: 22px; font-size: 14.5px; color: var(--muted); }
 .works b { font-weight: 600; }
-.works .c1 { color: var(--claude); } .works .c2 { color: var(--codex); } .works .c3 { color: var(--open); }
+.works .c1 { color: var(--claude); } .works .c2 { color: var(--codex); } .works .c3 { color: var(--open); } .works .c4 { color: var(--anti); }
 
 .watch { display: inline-flex; align-items: center; gap: 10px; }
 .watch svg { fill: currentColor; }
@@ -292,7 +292,7 @@ footer { margin-top: 56px !important; }
   <div class="in">
     <nav class="nav" aria-label="Main">
       <a class="brand" href="#hero"><svg width="26" height="26" aria-hidden="true"><use href="#ram"/></svg>Asks for Herdr</a>
-      <a class="version" href="https://github.com/sachin-philip/herdr-agent-ask/tags" title="Latest release">v0.5.0</a>
+      <a class="version" href="https://github.com/sachin-philip/herdr-agent-ask/tags" title="Latest release">v0.6.0</a>
       <div class="links">
         <a href="#how">How it works</a><a href="#layouts">Layouts</a><a href="#install">Install</a><a href="#faq">FAQ</a>
         <a class="github" href="https://github.com/sachin-philip/herdr-agent-ask" target="_blank" rel="noopener">GitHub <span class="stars" hidden></span></a>
@@ -310,7 +310,7 @@ footer { margin-top: 56px !important; }
             <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1L11 7 1 13Z"/></svg>Watch it in Herdr
           </a>
         </div>
-        <p class="works">Works with <b class="c1">Claude Code</b>, <b class="c2">Codex</b> and <b class="c3">OpenCode</b>.</p>
+        <p class="works">Works with <b class="c1">Claude Code</b>, <b class="c2">Codex</b>, <b class="c3">OpenCode</b> and <b class="c4">Antigravity</b>.</p>
       </div>
       <div class="herd-art">
         <div class="ram-space" aria-hidden="true"></div>
@@ -381,6 +381,7 @@ footer { margin-top: 56px !important; }
       <div class="rise"><h3><i style="background:var(--claude)"></i>Claude Code</h3><p>Permission prompts, choices and questions in plain text.</p><small>read from status reports and the screen</small></div>
       <div class="rise"><h3><i style="background:var(--codex)"></i>Codex</h3><p>The question at the end of a turn, with the answers it suggests.</p><small>your reply goes back as a message</small></div>
       <div class="rise"><h3><i style="background:var(--open)"></i>OpenCode</h3><p>Forms, plain questions and permission requests, sub-agents' too.</p><small>through OpenCode's own API</small></div>
+      <div class="rise"><h3><i style="background:var(--anti)"></i>Antigravity</h3><p>Question dialogs one by one, plain questions, command approvals and error stops.</p><small>read from status reports and the screen</small></div>
     </div>
   </section>
 
@@ -437,9 +438,9 @@ node install.mjs</pre></div></div>
   <section class="block faq" id="faq">
     <div class="head"><span class="n">05</span><h2>Fair questions</h2></div>
       <details open><summary>Does Asks ever answer for me?</summary><p>No. A card is answered when you pick an option or type a reply. There is one optional command, <code>asks.accept</code>, that takes the recommended option; it has no shortcut unless you give it one.</p></details>
-      <details><summary>Which agents does it work with?</summary><p>Claude Code, Codex and OpenCode 2, mixed freely in one space. Asks keeps watching while the panel is closed, and the button shows how many are waiting here and elsewhere.</p></details>
+      <details><summary>Which agents does it work with?</summary><p>Claude Code, Codex, OpenCode 2 and the Antigravity CLI, mixed freely in one space. Asks keeps watching while the panel is closed, and the button shows how many are waiting here and elsewhere.</p></details>
       <details><summary>How does it find a question written as plain text?</summary><p>When an agent finishes a turn, Asks looks for a question in its last message and asks a small model whether the agent really needs a reply. That filters out rhetorical questions and offers like “let me know”.</p></details>
-      <details><summary>Does that cost me tokens?</summary><p>It can. The check runs through a CLI you already signed in to, Claude Code first, then Codex, then OpenCode, so it counts toward that account’s usage. Set <code>"classify": "off"</code> in <code>~/.config/herdr-app/asks.json</code> and Asks makes no model calls; dialogs and menus are still recognized.</p></details>
+      <details><summary>Does that cost me tokens?</summary><p>It can. The check runs through a CLI you already signed in to, Claude Code first, then Codex, then OpenCode, then Antigravity, so it counts toward that account’s usage. Set <code>"classify": "off"</code> in <code>~/.config/herdr-app/asks.json</code> and Asks makes no model calls; dialogs and menus are still recognized.</p></details>
       <details><summary>What if I already answered in the terminal?</summary><p>The card closes. Before sending anything, Asks checks that the original dialog is still open.</p></details>
       <details><summary>Where do my answers go?</summary><p>Back to the agent that asked, and into a Markdown log per space at <code>~/.config/herdr-app/decisions/{space}.md</code>. You can move the log or turn it off.</p></details>
       <details><summary>What do I need to run it?</summary><p>Herdr Desktop 0.1.19 or later. Asks runs in the desktop app only. The terminal installer needs Node.js 18 or later.</p></details>

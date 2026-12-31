@@ -5,11 +5,13 @@ import { terminals, agents, focused, hc, exec, notify, appHome } from "herdr";
 import { readState, update, hash, statusOf, reportOf, msgOf, agentName, wizardOn, declinedOn, logAnswer, MAX_ASKS, KEEP_MS } from "./state.js";
 import { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage, parseGrill } from "./parse.js";
 import { isOpencode, sessionsOf, pendingOf, describe, wroteSince, generate } from "./opencode.js";
+import { antigravityDialog, antigravityApproval } from "./antigravity.js";
 export { SCHEMA, normalize, parseScreen, parseReport, parseLastMessage, parseClaudeMessage, parseCodexMessage, parsePiMessage, parseGrill } from "./parse.js";
 const MAX_CHECKED = 300;
 // The card shown when no CLI that can run the classifier is on the machine.
 export const NOTICE_ID = "notice:no-classifier";
-export const NOTICE_TEXT = "Asks reads plain-text questions with the Claude Code, Codex or OpenCode CLI, and none is on this machine. Pi works too when it is installed: set \"classifier\": \"pi\" in asks.json. Dialogs still work either way. More agents are coming: ask for yours at github.com/sachin-philip/herdr-agent-ask/issues.";
+const SIGNIN_MS = 5000;
+export const NOTICE_TEXT = "Asks reads plain-text questions with the Claude Code, Codex, OpenCode or Antigravity CLI, and none is on this machine. Pi works too when it is installed: set \"classifier\": \"pi\" in asks.json. Dialogs still work either way. More agents are coming: ask for yours at github.com/sachin-philip/herdr-agent-ask/issues.";
 const noticeAsk = (now) => ({ id: NOTICE_ID, notice: true, address: null, pane: null, space: null, space_name: "", agent: "Asks", program: null, app: null, cwd: null, turn: 0, msg: "",
   detected_at: now, state: "pending", kind: "NOTICE", question: NOTICE_TEXT, options: [], recommended: null, context: "", raw: "", source: "none", confidence: 1, enriched: true,
   answer: null, answered_at: null, error: null, note: null });
@@ -17,7 +19,7 @@ const one = (s) => (s ?? "").replace(/\s+/g, " ").trim();
 const resolve = (a, note) => { a.state = "stale"; a.note = note; a.ended_at = Date.now(); };
 
 export class Engine {
-  constructor() { this.config = null; this.enriching = new Set(); this.notified = new Set(); this.checking = new Set(); this.opencode = new Map(); this.started = false; }
+  constructor() { this.config = null; this.enriching = new Set(); this.notified = new Set(); this.checking = new Set(); this.opencode = new Map(); this.signin = new Map(); this.started = false; }
 
   // Called every two seconds and from render: agents() is live, so a blocked agent is seen at once.
   tick(cx) {
@@ -29,10 +31,19 @@ export class Engine {
     const isOc = (t) => isOpencode(reportOf(t)?.app, t.address);
     update((s) => {
       for (const t of live) {
-        if (statusOf(t) !== "blocked" || isOc(t)) continue;
+        if (statusOf(t) !== "blocked" || isOc(t)) { this.signin.delete(t.address); continue; }
+        // Antigravity reports "Sign in required" for a moment while it starts, signed in or
+        // not: a logged-out card only once that report has stood for a few seconds.
+        if (reportOf(t)?.app === "antigravity" && reportOf(t)?.kind === "auth") {
+          if (!this.signin.has(t.address)) this.signin.set(t.address, now);
+          if (now - this.signin.get(t.address) < SIGNIN_MS) continue;
+        } else this.signin.delete(t.address);
         const msg = msgOf(t);
         const id = `${t.address}:${t.turn ?? 0}:${hash(msg)}`;
-        const known = s.asks.find((a) => a.id === id);
+        // An Antigravity dialog with several questions has one card per question (`base` is
+        // this id, see enrich): while one of them is open there is nothing new, and once it is
+        // answered the next question gets a fresh card.
+        const known = s.asks.find((a) => a.id === id) ?? s.asks.find((a) => a.base === id && (a.state === "pending" || a.state === "sending" || a.state === "failed"));
         if (known) {
           // Marked stale while the dialog is in fact still up (a reload, a slow report): bring it back.
           if (known.state === "stale") { known.state = "pending"; known.note = null; delete known.ended_at; }
@@ -127,6 +138,7 @@ export class Engine {
     for (const a of healed) logAnswer(a, this.config, a.answered_at, "picked up late");
     for (const t of toCheck) this.checkTurn(t, list.find((x) => x.address === t.address) ?? null, cx);
     for (const ask of stopped) if (this.config?.toast && focused()?.terminal !== ask.address) notify({ title: `${ask.agent} stopped`, body: ask.question, level: "warning", timeout: 5000, action: { name: "tabs-asks.open" } });
+    for (const a of readState().asks) if (a.step && a.state === "pending") this.follow(a, cx);
     for (const ask of fresh) {
       if (ask.kind !== "STOPPED") this.enrich(ask.id, cx);
       if (this.config?.toast !== false && !this.notified.has(ask.id) && focused()?.terminal !== ask.address) {
@@ -134,6 +146,24 @@ export class Engine {
         notify({ title: `${ask.agent} is asking`, body: ask.question || "needs your input", level: "warning", timeout: 5000, action: { name: "tabs-asks.open" } });
       }
     }
+  }
+
+  // A card for one question of several (Antigravity): the report does not change when the
+  // person answers that question in the terminal, so the screen is read while the card waits.
+  // Another question up, or none: this one was answered there, and the next gets its own card.
+  follow(ask, cx) {
+    const key = `follow:${ask.id}`;
+    if (this.enriching.has(key)) return;
+    this.enriching.add(key);
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["read", ask.address, "--json"]);
+        if (r.code !== 0) return;
+        const d = antigravityDialog(JSON.parse(r.stdout).text ?? "");
+        if (d && d.n === ask.step.n && d.question === ask.question) return;
+        update((s) => { const a = s.asks.find((x) => x.id === ask.id); if (a && a.state === "pending") { a.state = "stale"; a.note = "Answered in terminal"; a.ended_at = Date.now(); } });
+      } catch {} finally { this.enriching.delete(key); cx.notify(); }
+    });
   }
 
   // Read the screen for numbering, the question line and context; ask a model only when the
@@ -159,6 +189,35 @@ export class Engine {
           // card would be safe to press. The card says so and opens the terminal.
           Object.assign(patch, { kind: "DECISION", wizard: true, options: [], recommended: null,
             question: `${tabs.length} questions in one dialog: ${tabs.join(" · ")}. Answer them in the terminal.` });
+          update((s) => { const a = s.asks.find((x) => x.id === id); if (a) Object.assign(a, patch); });
+          return;
+        }
+        const dialog = ask.app === "antigravity" && ask.kind !== "APPROVAL" ? antigravityDialog(text) : null;
+        if (dialog) {
+          // Antigravity's question dialog: the screen says which question is up, its answers
+          // and the one it recommends. "Write-in..." is not an answer to click (write_in keeps
+          // its number for a typed answer). With several questions the card is for this one only.
+          Object.assign(patch, { kind: dialog.options.length ? "DECISION" : "QUESTION", question: dialog.question, options: dialog.options, recommended: dialog.recommended, write_in: dialog.writeIn, source: "screen", confidence: 1 });
+          if (dialog.of > 1) {
+            const stepId = `${id}#${dialog.n}`;
+            Object.assign(patch, { id: stepId, base: id, step: { n: dialog.n, of: dialog.of }, context: `Question ${dialog.n} of ${dialog.of}` });
+            update((s) => {
+              s.asks = s.asks.filter((x) => x.id !== stepId);
+              const a = s.asks.find((x) => x.id === id); if (a) Object.assign(a, patch);
+            });
+            return;
+          }
+          update((s) => { const a = s.asks.find((x) => x.id === id); if (a) Object.assign(a, patch); });
+          return;
+        }
+        if (ask.app === "antigravity" && ask.kind === "APPROVAL") {
+          // Antigravity's approval: Allow and Deny with the numbers on screen. Any other
+          // prompt (trusting a folder is picked with the arrow keys) has no answers on the
+          // card and is answered in the terminal.
+          const approval = antigravityApproval(text);
+          patch.options = approval ? [{ n: approval.allow.n, label: "Allow", detail: approval.allow.label }, { n: approval.deny.n, label: "Deny", detail: approval.deny.label }] : [];
+          patch.recommended = null;
+          if (approval) { patch.source = "screen"; patch.confidence = 1; }
           update((s) => { const a = s.asks.find((x) => x.id === id); if (a) Object.assign(a, patch); });
           return;
         }
@@ -356,28 +415,26 @@ export class Engine {
       "Screen (last lines):", "```", text.split("\n").slice(-45).join("\n").slice(-6000), "```",
     ].join("\n");
     const backend = await this.backend();
-    if (!backend) { this.debug("no classifier: no CLI for it on PATH"); return null; }
+    if (!backend) { this.debug("no classifier: none of claude, codex, opencode and agy is on PATH"); return null; }
     try {
-      const o = backend === "opencode" ? await generate(`${prompt}\nReturn one JSON object matching this schema: ${SCHEMA}`, this.config?.opencode_model)
-        : backend === "codex" ? await this.askCodex(prompt)
-        : backend === "pi" ? await this.askPi(prompt)
-        : await this.askClaude(prompt);
+      const o = backend === "opencode" ? await generate(`${prompt}\nReturn one JSON object matching this schema: ${SCHEMA}`, this.config?.opencode_model) : backend === "codex" ? await this.askCodex(prompt) : backend === "antigravity" ? await this.askAntigravity(prompt) : backend === "pi" ? await this.askPi(prompt) : await this.askClaude(prompt);
       return o && Array.isArray(o.options) ? o : null;
     } catch (e) { this.debug(`${backend} threw: ${e?.message ?? e}`); return null; }
   }
 
-  // Which CLI runs the classifier: `classifier` in asks.json (`claude`, `codex`, `opencode` or `pi`), or `auto`:
-  // claude when installed, else codex, else opencode, else nothing (and a one-time notice asking for an issue
+  // Which CLI runs the classifier: `classifier` in asks.json (`claude`, `codex`, `opencode`, `antigravity` or `pi`), or `auto`:
+  // claude when installed, else codex, else opencode, else antigravity (agy), else nothing (and a one-time notice asking for an issue
   // so another agent's CLI can be added). Looked up once; reset when the config is reloaded.
   async backend() {
     const want = this.config?.classifier ?? "auto";
     if (want === "claude") return "claude";
     if (want === "opencode") return "opencode";
     if (want === "codex") return (await this.codexBin()) ? "codex" : null;
+    if (want === "antigravity") return "antigravity";
     if (want === "pi") return (await this.piBin()) ? "pi" : null;
     if (this._backend !== undefined) return this._backend;
     const r = await exec("sh", ["-c", "command -v claude >/dev/null 2>&1 && echo claude"]);
-    this._backend = r.code === 0 && /claude/.test(r.stdout) ? "claude" : (await this.codexBin()) ? "codex" : (await exec("sh", ["-c", "command -v opencode"])).code === 0 ? "opencode" : null;
+    this._backend = r.code === 0 && /claude/.test(r.stdout) ? "claude" : (await this.codexBin()) ? "codex" : (await exec("sh", ["-c", "command -v opencode"])).code === 0 ? "opencode" : (await exec("sh", ["-c", "command -v agy"])).code === 0 ? "antigravity" : null;
     this.debug(`classifier: ${this._backend ?? "none"}`);
     // No CLI: say so where the person looks, as a card in every space (once; Dismiss keeps
     // it away). The card goes by itself once a CLI turns up.
@@ -413,6 +470,20 @@ export class Engine {
     this._codex = best;
     this.debug(`codex: ${best ?? "none"}${best ? " " + bestV.join(".") : ""}`);
     return best;
+  }
+
+  // `agy --print` with the same schema: one JSON object on stdout, the answer in
+  // structured_output (or as text in response). stdin is closed so it cannot wait on it.
+  // Each run is saved by agy as a conversation of its own (`agy conversations clean`).
+  async askAntigravity(prompt) {
+    const model = this.config?.antigravity_model ? ["--model", this.config.antigravity_model] : [];
+    const r = await exec("sh", ["-c", 'exec agy "$@" </dev/null', "agy", "--print", prompt, "--output-format", "json", "--json-schema", SCHEMA, "--effort", "low", "--disable-slash-commands", "--print-timeout", "60s", ...model]);
+    if (r.code !== 0) { this.debug(`agy exit ${r.code}: ${one(r.stderr).slice(0, 200)} ${one(r.stdout).slice(0, 200)}`); return null; }
+    let out = null;
+    try { out = JSON.parse(r.stdout); } catch { this.debug(`agy gave no JSON: ${one(r.stdout).slice(0, 200)}`); return null; }
+    if (out.status !== "SUCCESS") { this.debug(`agy status ${out.status}: ${one(String(out.response ?? out.error ?? "")).slice(0, 200)}`); return null; }
+    if (out.structured_output && typeof out.structured_output === "object") return out.structured_output;
+    try { return JSON.parse(out.response); } catch { this.debug(`agy answer is not JSON: ${one(String(out.response)).slice(0, 200)}`); return null; }
   }
 
   async askClaude(prompt) {

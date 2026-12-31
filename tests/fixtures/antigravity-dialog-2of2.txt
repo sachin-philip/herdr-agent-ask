@@ -1,0 +1,42 @@
+      ▄▀▀▄        Antigravity CLI 1.6.5
+  wait.
+
+  Should the build use esbuild or tsc?
+
+  • esbuild (recommended)
+  • tsc
+
+────────────────────────────────────────────────────────────
+> Reply with exactly this sentence and nothing else: The build passed and nothing is open.
+
+  The build passed and nothing is open.
+
+────────────────────────────────────────────────────────────
+> Use your ask-question tool with ONE question: 'Which colour?' with options Green, Red,
+  Blue. Recommend Green. After I answer, reply only: Noted.
+
+? Which colour?
+> Red
+
+  Noted.
+
+────────────────────────────────────────────────────────────
+> Use your ask-question tool once with TWO questions in the same call: first 'Which
+  colour?' with options Green, Red, Blue (recommend Green); second 'Which size?' with
+  options Small, Medium, Large (recommend Medium). After I answer, reply only: Noted.
+
+? Which colour?
+? Which size?
+
+Question
+───────────────────────────────────────────────────────────────────────────────────────────
+
+Question 2/2: Which size?
+
+> 1. (Recommended) Medium
+  2. Small
+  3. Large
+  4. Write-in...
+
+  ↑/↓ Navigate · ← Back · enter Submit All · esc Skip
+esc to cancel                    auto · Gemini Helium · high · ⚑ 1 needs you · alt+[ agents

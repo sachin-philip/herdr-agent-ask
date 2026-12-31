@@ -6,7 +6,7 @@ it appears here as a card the moment it happens, so you see what every agent is 
 keep track of the space as a whole without opening each terminal. Answer on the card and the
 answer goes straight into that agent's terminal; each answer is logged for the next agent. An
 Asks button in the tab bar counts what is waiting, and each space in the sidebar shows its own
-count.
+count. It works with Claude Code, Codex, OpenCode and Antigravity (the `agy` CLI).
 
 ![Asks](preview.png)
 
@@ -18,7 +18,7 @@ with the tab bar (and in `asks` the spaces list) pointed at the clones and the p
 and the mods and switching to it is all it takes. To keep a layout of your own instead,
 run `node install.mjs`, which clones the layout you are showing and makes the same three
 changes to the clone. Before adding it, know that it runs `hc` to read and answer terminals,
-`claude -p` for plain-text questions, and a shell to append to the decisions log.
+`claude -p` (or `codex`, `opencode` or `agy`, whichever is installed) for plain-text questions, and a shell to append to the decisions log.
 
 ## What you see
 

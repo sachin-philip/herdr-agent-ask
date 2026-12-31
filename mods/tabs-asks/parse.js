@@ -1,6 +1,7 @@
-// What the engine reads off a terminal: Claude Code's, Codex's and pi's screens, Claude
-// Code's status report, and the classifier's answer. Pure functions, no Herdr import:
-// `node --test tests/` runs them against real screens in tests/fixtures.
+// What the engine reads off a terminal: Claude Code's, Codex's and pi's screens, Claude Code's
+// status report, and the classifier's answer. Pure functions, no Herdr import: `node --test
+// tests/` runs them against real screens in tests/fixtures.
+import { parseAntigravityMessage } from "./antigravity.js";
 
 // A prompt the person sent, not the input box at the bottom (which sits under a rule
 // and may hold text typed but not yet sent).
@@ -107,8 +108,8 @@ export function parseReport(report) {
     return { kind: "QUESTION", question: msg.replace(/^answer:\s*/, ""), options: [], recommended: null, source: "report" };
   }
   if (report?.kind === "permission") {
-    const m = /^approve\s+([^:]+):\s*([\s\S]*)$/.exec(msg);
-    return { kind: "APPROVAL", question: m ? `Allow ${m[1]}: ${m[2]}` : msg.replace(/^approve\s*/, "Allow "), options: [], recommended: null, source: "report" };
+    const m = /^approve\s+([^:]+):\s*([\s\S]*)$/i.exec(msg);
+    return { kind: "APPROVAL", question: m ? `Allow ${m[1]}: ${m[2]}` : msg.replace(/^approve\s*/i, "Allow "), options: [], recommended: null, source: "report" };
   }
   // Logged out (an expired or invalid login): nothing sent would get through, so the card
   // has no answers and says where to fix it.
@@ -185,6 +186,7 @@ export function parsePiMessage(text) {
 // is tried first and Codex's when that finds no prompt.
 export function parseLastMessage(text, app = null) {
   if (app === "codex") return parseCodexMessage(text);
+  if (app === "antigravity") return parseAntigravityMessage(text);
   if (app === "pi") return parsePiMessage(text);
   const r = parseClaudeMessage(text);
   return r.message || app ? r : parseCodexMessage(text);

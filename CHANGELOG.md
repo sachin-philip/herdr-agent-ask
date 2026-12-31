@@ -1,7 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 · 2026-12-29
 
+- **Antigravity.** The Antigravity CLI (`agy`) gets what Claude Code and Codex have. A turn
+  that ends in a plain-text question becomes a card and the answer is typed back. A question
+  dialog becomes a card with its answers and the recommended one; a dialog with several
+  questions gives one card per question, in turn. A typed answer goes through the dialog's
+  Write-in choice. A command approval becomes a card with Allow and Deny (the "always allow"
+  choices and trusting a folder stay in the terminal). An error stop gets the card with Continue.
+- **Fixed for Antigravity:** answering the first of two questions from the panel also submitted
+  the second with its default; Asks no longer presses Enter in Antigravity's dialogs and
+  presses a key only while the card's question is the one on screen. A "Logged out" card that
+  flashed up while `agy` started is gone: the card needs the report to stay for five seconds.
+- **Antigravity can read plain-text questions.** With `"classifier": "auto"` it comes last,
+  after Claude Code, Codex and OpenCode; `"classifier": "antigravity"` names it, and
+  `antigravity_model` picks its model.
+- **Fixed for Claude Code 2.1.358:** it draws the tab bar of a several-question dialog as plain
+  words ("Ask  Colour   Size   Submit"), so Asks took the dialog for a single question and a
+  click pressed a key in it. Asks reads both forms of the bar now and presses nothing there.
 - Watch Asks in Herdr from the homepage, replay the interactive walkthrough and answer demo cards directly on mobile.
 - **pi.** Questions in prose and `ask_user_question` dialogs from pi become cards, with the
   dialog's real question on the card. pi can also read plain-text questions for every agent:

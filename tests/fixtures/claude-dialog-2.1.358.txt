@@ -1,0 +1,20 @@
+❯ Use the AskUserQuestion tool with ONE question: 'Which colour?' with options Green, Red, Blue. Recommend Green.
+
+⏺ Before the question: a session-start hook reports new skills (annotate, attend, harness-start, optimise, predicate,
+  qa-verify, rex, security-audit, shape, ticket, umbrella-box, visualize, watcher) and a new always-loaded rule,
+  shape.md. The rule says product code needs a locked shape first. It doesn't affect this question. Running python3
+  ~/.claude/skill-doctor/check.py will show the details.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour?
+  ❯ 1. Green (Recommended)
+       Green is the recommended choice.
+    2. Red
+       Red.
+    3. Blue
+       Blue.
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
